@@ -101,8 +101,9 @@ if (builder.Environment.IsDevelopment())
 
 WebApplication app = builder.Build();
 
-await using (AsyncServiceScope scope = app.Services.CreateAsyncScope())
+if (app.Configuration.GetValue("Database:MigrateOnStartup", true))
 {
+    await using AsyncServiceScope scope = app.Services.CreateAsyncScope();
     app.Logger.LogInformation("Applying pending EF Core database migrations...");
     AppDbContext dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     await dbContext.Database.MigrateAsync();
