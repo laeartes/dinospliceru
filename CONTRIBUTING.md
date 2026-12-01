@@ -71,7 +71,7 @@ All branches must be created from `main` and strictly follow the format below in
   Closes #<issue-number>
   ```
 * **Review Requirements:**
-  * **At least 2 team members must review and approve** the PR before it can be merged.
+  * **At least 1 team members must review and approve** the PR before it can be merged.
   * Authors must not merge their own code without the required approvals.
 * **Pre-Merge Checklist:**
   * No merge conflicts with `main`.
