@@ -380,6 +380,7 @@ public class CompressionJobsControllerTests(VideoApiFactory factory) : IClassFix
     {
         Video video = new()
         {
+            SessionId = VideoApiFactory.DefaultTestSessionId,
             OriginalFileName = "holiday.mp4",
             ContentType = "video/mp4",
             SizeBytes = 1024,
