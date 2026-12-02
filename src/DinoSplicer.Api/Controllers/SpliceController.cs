@@ -4,6 +4,7 @@ using DinoSplicer.Api.Models;
 using DinoSplicer.Api.Services;
 
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace DinoSplicer.Api.Controllers;
 
@@ -12,13 +13,19 @@ namespace DinoSplicer.Api.Controllers;
 public class SpliceController(
     AppDbContext db,
     IBackgroundJobQueue<SpliceJob> spliceQueue,
-    ISpliceRequestValidator validator
+    ISpliceRequestValidator validator,
+    ISessionContext sessionContext
 ) : ApiControllerBase
 {
     [HttpPost]
     public async Task<IActionResult> CreateSplice(Guid id, SpliceRequest request, CancellationToken cancellationToken)
     {
-        Video video = await db.Videos.FindAsync([id], cancellationToken)
+        DateTime now = DateTime.UtcNow;
+        Guid sessionId = sessionContext.SessionId;
+
+        Video video = await db.Videos
+            .AsNoTracking()
+            .FirstOrDefaultAsync(v => v.Id == id && v.SessionId == sessionId && v.ExpiresAt > now, cancellationToken)
             ?? throw new ResourceNotFoundException($"No video with id '{id}' exists.", ApiErrorCodes.VideoNotFound);
 
         if (video.Status != VideoStatus.Ready)

@@ -4,6 +4,7 @@ using DinoSplicer.Api.Models;
 using DinoSplicer.Api.Services;
 
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace DinoSplicer.Api.Controllers;
 
@@ -12,13 +13,19 @@ namespace DinoSplicer.Api.Controllers;
 public class CutController(
     AppDbContext db,
     ICutRequestValidator validator,
-    IBackgroundJobQueue<CutJob> cutQueue
+    IBackgroundJobQueue<CutJob> cutQueue,
+    ISessionContext sessionContext
 ) : ApiControllerBase
 {
     [HttpPost]
     public async Task<IActionResult> CreateCut(Guid id, CutRequest request, CancellationToken cancellationToken)
     {
-        Video? video = await db.Videos.FindAsync([id], cancellationToken);
+        DateTime now = DateTime.UtcNow;
+        Guid sessionId = sessionContext.SessionId;
+
+        Video? video = await db.Videos
+            .AsNoTracking()
+            .FirstOrDefaultAsync(v => v.Id == id && v.SessionId == sessionId && v.ExpiresAt > now, cancellationToken);
         if (video is null)
         {
             throw new ResourceNotFoundException($"No video with id '{id}' exists.", ApiErrorCodes.VideoNotFound);
