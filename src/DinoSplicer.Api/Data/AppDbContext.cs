@@ -57,11 +57,19 @@ public class AppDbContext : DbContext
                 .HasConversion<string>()
                 .HasMaxLength(20);
 
+            entity.Property(v => v.SessionId)
+                .IsRequired();
+
             entity.Property(v => v.CreatedAt)
                 .IsRequired()
                 .HasDefaultValueSql("now()");
 
+            entity.Property(v => v.ExpiresAt)
+                .IsRequired()
+                .HasDefaultValueSql("now() + interval '48 hours'");
+
             entity.HasIndex(v => v.Status);
+            entity.HasIndex(v => new { v.SessionId, v.ExpiresAt });
         });
 
         modelBuilder.Entity<SpliceJob>(entity =>

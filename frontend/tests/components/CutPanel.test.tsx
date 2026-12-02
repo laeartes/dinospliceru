@@ -116,6 +116,13 @@ describe('CutPanel', () => {
       expect(createObjectURLSpy).toHaveBeenCalledWith(localFile)
       expect(revokeObjectURLSpy).toHaveBeenCalledWith('blob:mock-video')
     })
+
+    it('falls back to the session video stream URL when localFile is not provided', () => {
+      render(<CutPanel video={mockReadyVideo} />)
+
+      const videoEl = screen.getByTestId('cut-video-preview') as HTMLVideoElement
+      expect(videoEl).toHaveAttribute('src', expect.stringMatching(/\/api\/videos\/vid-cut-123\/stream$/))
+    })
   })
 
   describe('submitting cut request', () => {

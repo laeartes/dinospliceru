@@ -1,6 +1,7 @@
 using System.Globalization;
 
 using DinoSplicer.Api.Data;
+using DinoSplicer.Api.Middleware;
 
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -15,6 +16,7 @@ namespace DinoSplicer.Api.Tests;
 public class VideoApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
     public const long TestMaxFileSizeBytes = 1024 * 1024;
+    public static readonly Guid DefaultTestSessionId = Guid.Parse("11111111-1111-1111-1111-111111111111");
     private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder("postgres:18-alpine")
         .WithDatabase("dinosplicer_test")
         .WithUsername("postgres")
@@ -22,6 +24,26 @@ public class VideoApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         .Build();
 
     public string StorageDirectory { get; } = Path.Combine(Path.GetTempPath(), "dinosplicer-tests", Guid.NewGuid().ToString("N"));
+
+    protected override void ConfigureClient(HttpClient client)
+    {
+        base.ConfigureClient(client);
+        client.DefaultRequestHeaders.Add("Cookie", $"{SessionCookieMiddleware.CookieName}={DefaultTestSessionId:D}");
+    }
+
+    public HttpClient CreateAnonymousClient()
+    {
+        HttpClient client = CreateClient();
+        client.DefaultRequestHeaders.Remove("Cookie");
+        return client;
+    }
+
+    public HttpClient CreateSessionClient(Guid sessionId)
+    {
+        HttpClient client = CreateAnonymousClient();
+        client.DefaultRequestHeaders.Add("Cookie", $"{SessionCookieMiddleware.CookieName}={sessionId:D}");
+        return client;
+    }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {

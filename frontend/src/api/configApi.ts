@@ -25,7 +25,7 @@ function isAppConfig(value: unknown): value is AppConfig {
 }
 
 async function fetchConfig(signal?: AbortSignal): Promise<AppConfig> {
-  const response = await fetch(apiUrl('/api/config'), { signal })
+  const response = await fetch(apiUrl('/api/config'), { credentials: 'include', signal })
   if (!response.ok) {
     throw await readErrorResponse(response, `Failed to load config: HTTP ${response.status}`)
   }

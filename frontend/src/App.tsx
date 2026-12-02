@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback, type KeyboardEvent } from 'react'
+import { useState, useRef, useCallback, useEffect, type KeyboardEvent } from 'react'
 import Header from './components/Header'
 import Footer from './components/Footer'
 import VideoUploader from './components/VideoUploader'
@@ -6,7 +6,7 @@ import SplicePanel from './components/SplicePanel'
 import CutPanel from './components/CutPanel'
 import CompressionPanel from './components/CompressionPanel'
 import { useUploadConfig } from './hooks/useUploadConfig'
-import type { VideoResponse } from './api/videoApi'
+import { deleteVideo, listVideos, type VideoResponse } from './api/videoApi'
 
 type WorkspaceView = 'overview' | 'cutter' | 'compressor' | 'splicer'
 
@@ -25,11 +25,27 @@ const WORKSPACE_TABS: ReadonlyArray<{
 function App() {
   const uploadConfig = useUploadConfig()
   const [readyVideo, setReadyVideo] = useState<VideoResponse | null>(null)
+  const [savedVideos, setSavedVideos] = useState<VideoResponse[]>([])
   const [selectedLocalFile, setSelectedLocalFile] = useState<File | null>(null)
   const [currentView, setCurrentView] = useState<WorkspaceView>('overview')
   const [isSplicing, setIsSplicing] = useState(false)
   const [isCutting, setIsCutting] = useState(false)
   const [isCompressing, setIsCompressing] = useState(false)
+
+  useEffect(() => {
+    if (uploadConfig.status !== 'ready') return
+    const controller = new AbortController()
+    void listVideos(controller.signal)
+      .then((videos) => {
+        if (!controller.signal.aborted) {
+          setSavedVideos(videos)
+        }
+      })
+      .catch(() => {
+        // Non-fatal: uploader still works even if saved videos list fails to load
+      })
+    return () => controller.abort()
+  }, [uploadConfig.status])
 
   const tabRefs = useRef<Record<WorkspaceView, HTMLButtonElement | null>>({
     overview: null,
@@ -46,12 +62,19 @@ function App() {
 
   const handleVideoReady = useCallback((video: VideoResponse | null) => {
     setReadyVideo(video)
-    if (!video) {
+    if (video) {
+      setSavedVideos((prev) => [video, ...prev.filter((item) => item.id !== video.id)])
+    } else {
       setCurrentView('overview')
       setIsSplicing(false)
       setIsCutting(false)
       setIsCompressing(false)
     }
+  }, [])
+
+  const handleDeleteSavedVideo = useCallback(async (videoId: string) => {
+    await deleteVideo(videoId)
+    setSavedVideos((prev) => prev.filter((item) => item.id !== videoId))
   }, [])
 
   const navigateToView = useCallback((view: WorkspaceView, focusPanel: boolean) => {
@@ -162,6 +185,8 @@ function App() {
             >
               <VideoUploader
                 config={uploadConfig.config}
+                savedVideos={savedVideos}
+                onDeleteSavedVideo={handleDeleteSavedVideo}
                 onFileSelect={setSelectedLocalFile}
                 onVideoReady={handleVideoReady}
                 onOpenSplicer={() => navigateToView('splicer', true)}

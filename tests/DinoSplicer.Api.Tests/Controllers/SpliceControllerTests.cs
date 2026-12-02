@@ -144,6 +144,7 @@ public class SpliceControllerTests(VideoApiFactory factory) : IClassFixture<Vide
     {
         Video video = new()
         {
+            SessionId = VideoApiFactory.DefaultTestSessionId,
             OriginalFileName = "holiday.mp4",
             ContentType = "video/mp4",
             SizeBytes = SeededSizeBytes,

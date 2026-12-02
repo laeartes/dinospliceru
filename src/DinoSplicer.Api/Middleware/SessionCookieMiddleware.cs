@@ -1,0 +1,43 @@
+namespace DinoSplicer.Api.Middleware;
+
+/// <summary>Issues and reads the anonymous <c>dino_session_id</c> HttpOnly cookie so each browser session is isolated.</summary>
+public class SessionCookieMiddleware(RequestDelegate next, IWebHostEnvironment environment)
+{
+    public const string CookieName = "dino_session_id";
+    public const string SessionIdItemKey = "DinoSessionId";
+    public static readonly TimeSpan SessionLifetime = TimeSpan.FromHours(48);
+
+    public Task InvokeAsync(HttpContext context)
+    {
+        if (!TryReadSessionId(context.Request, out Guid sessionId))
+        {
+            sessionId = Guid.NewGuid();
+            context.Response.Cookies.Append(CookieName, sessionId.ToString("D"), new CookieOptions
+            {
+                HttpOnly = true,
+                SameSite = SameSiteMode.Lax,
+                Secure = context.Request.IsHttps || !environment.IsDevelopment(),
+                MaxAge = SessionLifetime,
+                Path = "/",
+                IsEssential = true,
+            });
+        }
+
+        context.Items[SessionIdItemKey] = sessionId;
+        return next(context);
+    }
+
+    private static bool TryReadSessionId(HttpRequest request, out Guid sessionId)
+    {
+        if (request.Cookies.TryGetValue(CookieName, out string? raw)
+            && Guid.TryParse(raw, out Guid parsed)
+            && parsed != Guid.Empty)
+        {
+            sessionId = parsed;
+            return true;
+        }
+
+        sessionId = Guid.Empty;
+        return false;
+    }
+}

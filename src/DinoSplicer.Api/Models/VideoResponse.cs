@@ -9,7 +9,8 @@ public record VideoResponse(
     Resolution? Resolution,
     string? Codec,
     string Status,
-    DateTime CreatedAt
+    DateTime CreatedAt,
+    DateTime? ExpiresAt = null
 )
 {
     // FileName is the user's original name, matching VideoUploadResponse.
@@ -25,7 +26,8 @@ public record VideoResponse(
             video.Resolution,
             video.Codec,
             video.Status.ToString(),
-            video.CreatedAt
+            video.CreatedAt,
+            video.ExpiresAt
         );
     }
 }
