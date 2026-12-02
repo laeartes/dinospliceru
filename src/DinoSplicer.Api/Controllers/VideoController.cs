@@ -52,8 +52,7 @@ public class VideoController(
 
         if (form.Files.Count != 1)
         {
-            return ApiErrorResult(
-                StatusCodes.Status400BadRequest,
+            throw new DomainValidationException(
                 $"Exactly one file must be uploaded per request, but {form.Files.Count} were received.",
                 ApiErrorCodes.InvalidFileCount
             );
@@ -185,8 +184,7 @@ public class VideoController(
 
             if (cutJobs.Any(j => j.Status == CutJobStatus.Processing))
             {
-                return ApiErrorResult(
-                    StatusCodes.Status409Conflict,
+                throw new ResourceConflictException(
                     "The video cannot be deleted while it is being cut. Try again once cutting has finished.",
                     ApiErrorCodes.VideoCutting
                 );
