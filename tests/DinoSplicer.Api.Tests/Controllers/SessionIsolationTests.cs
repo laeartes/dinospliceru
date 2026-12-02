@@ -62,6 +62,7 @@ public class SessionIsolationTests(VideoApiFactory factory) : IClassFixture<Vide
         using HttpClient clientB = factory.CreateSessionClient(sessionB);
 
         (await clientB.GetAsync($"/api/videos/{videoId}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await clientB.GetAsync($"/api/videos/{videoId}/stream")).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await clientB.DeleteAsync($"/api/videos/{videoId}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await clientB.PostAsJsonAsync($"/api/videos/{videoId}/cut", new { startSeconds = 0, endSeconds = 5, mode = "FastCopy" }))
             .StatusCode.Should().Be(HttpStatusCode.NotFound);
@@ -81,6 +82,26 @@ public class SessionIsolationTests(VideoApiFactory factory) : IClassFixture<Vide
         (await clientB.GetAsync($"/api/splice-jobs/{spliceJobId}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await clientB.DeleteAsync($"/api/splice-jobs/{spliceJobId}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await clientB.GetAsync($"/api/splice-outputs/{spliceOutputId}/download")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task StreamVideo_ReturnsVideoBytesForOwningSessionAndSupportsRanges()
+    {
+        Guid sessionA = Guid.NewGuid();
+        DateTime now = DateTime.UtcNow;
+        Guid videoId = await SeedVideoAsync(sessionA, "streamable.mp4", now, now.AddHours(48));
+
+        Directory.CreateDirectory(factory.StorageDirectory);
+        byte[] expectedBytes = [0x00, 0x01, 0x02, 0x03, 0x04, 0x05];
+        await File.WriteAllBytesAsync(Path.Combine(factory.StorageDirectory, $"{videoId}.mp4"), expectedBytes);
+
+        using HttpClient clientA = factory.CreateSessionClient(sessionA);
+        HttpResponseMessage response = await clientA.GetAsync($"/api/videos/{videoId}/stream");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        response.Content.Headers.ContentType?.MediaType.Should().Be("video/mp4");
+        response.Headers.AcceptRanges.Should().Contain("bytes");
+        (await response.Content.ReadAsByteArrayAsync()).Should().Equal(expectedBytes);
     }
 
     private async Task<Guid> SeedVideoAsync(Guid sessionId, string fileName, DateTime createdAt, DateTime expiresAt)

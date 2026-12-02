@@ -164,6 +164,31 @@ public class VideoController(
         return VideoResponse.FromVideo(video);
     }
 
+    [HttpGet("{id:guid}/stream")]
+    public async Task<IActionResult> Stream(Guid id, CancellationToken cancellationToken)
+    {
+        DateTime now = DateTime.UtcNow;
+        Guid sessionId = sessionContext.SessionId;
+
+        Video video = await db.Videos
+            .AsNoTracking()
+            .FirstOrDefaultAsync(v => v.Id == id && v.SessionId == sessionId && v.ExpiresAt > now, cancellationToken)
+            ?? throw CreateVideoNotFoundException(id);
+
+        string storageDirectory = Path.GetFullPath(_options.StoragePath, environment.ContentRootPath);
+        string fullPath = Path.Combine(storageDirectory, video.FileName);
+        if (!await fileSystem.FileExistsAsync(fullPath, cancellationToken))
+        {
+            throw CreateVideoNotFoundException(id);
+        }
+
+        string contentType = string.IsNullOrWhiteSpace(video.ContentType)
+            ? "application/octet-stream"
+            : video.ContentType;
+
+        return PhysicalFile(fullPath, contentType, enableRangeProcessing: true);
+    }
+
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
     {

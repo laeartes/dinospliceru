@@ -179,5 +179,10 @@ async function deleteVideo(id: string, signal?: AbortSignal): Promise<void> {
   }
 }
 
-export { uploadVideo, getVideoStatus, listVideos, deleteVideo }
+/** Returns the session-scoped stream URL for previewing a saved video. */
+function getVideoStreamUrl(id: string): string {
+  return apiUrl(`/api/videos/${encodeURIComponent(id)}/stream`)
+}
+
+export { uploadVideo, getVideoStatus, listVideos, deleteVideo, getVideoStreamUrl }
 export type { VideoUploadResponse, VideoResponse, VideoStatus, Resolution, UploadVideoOptions }
