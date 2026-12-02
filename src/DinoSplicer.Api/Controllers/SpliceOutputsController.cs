@@ -1,6 +1,7 @@
 using System.Net.Mime;
 
 using DinoSplicer.Api.Data;
+using DinoSplicer.Api.Exceptions;
 using DinoSplicer.Api.Models;
 using DinoSplicer.Api.Services;
 
@@ -26,24 +27,19 @@ public class SpliceOutputsController(
     [HttpGet("{id:guid}/download")]
     public async Task<IActionResult> Download(Guid id, CancellationToken cancellationToken)
     {
-        SpliceOutput? output = await db.SpliceOutputs
+        SpliceOutput output = await db.SpliceOutputs
             .AsNoTracking()
             .Include(o => o.SpliceJob)
-            .FirstOrDefaultAsync(o => o.Id == id, cancellationToken);
-        if (output is null)
-        {
-            return ApiErrorResult(
-                StatusCodes.Status404NotFound,
+            .FirstOrDefaultAsync(o => o.Id == id, cancellationToken)
+            ?? throw new ResourceNotFoundException(
                 $"No splice output with id '{id}' exists.",
                 ApiErrorCodes.SpliceOutputNotFound
             );
-        }
 
         SpliceJob job = output.SpliceJob!;
         if (job.Status != SpliceJobStatus.Ready)
         {
-            return ApiErrorResult(
-                StatusCodes.Status409Conflict,
+            throw new ResourceConflictException(
                 $"The splice job is {job.Status}; it must be Ready before its outputs can be downloaded.",
                 ApiErrorCodes.SpliceJobNotReady
             );
@@ -53,8 +49,7 @@ public class SpliceOutputsController(
         string filePath = Path.Combine(storageDirectory, output.StoragePath);
         if (!await fileSystem.FileExistsAsync(filePath, cancellationToken))
         {
-            return ApiErrorResult(
-                StatusCodes.Status404NotFound,
+            throw new ResourceNotFoundException(
                 "The file for this splice output no longer exists on the server.",
                 ApiErrorCodes.SpliceOutputFileMissing
             );
