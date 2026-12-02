@@ -4,7 +4,11 @@ namespace DinoSplicer.Api.Models;
 
 public class Video
 {
+    public static readonly TimeSpan RetentionPeriod = TimeSpan.FromHours(48);
+
     public Guid Id { get; set; } = Guid.NewGuid();
+
+    public Guid SessionId { get; set; }
 
     [Required]
     [MaxLength(255)]
@@ -32,4 +36,6 @@ public class Video
     public VideoStatus Status { get; set; } = VideoStatus.Uploaded;
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+
+    public DateTime ExpiresAt { get; set; } = DateTime.UtcNow.Add(RetentionPeriod);
 }
