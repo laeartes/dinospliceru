@@ -25,6 +25,7 @@ export type UploadState =
 export interface UseVideoUploadResult {
   uploadState: UploadState
   startUpload: (file: File) => Promise<void>
+  selectReadyVideo: (video: VideoResponse) => void
   reset: () => void
   retry: () => void
 }
@@ -183,6 +184,15 @@ export function useVideoUpload(): UseVideoUploadResult {
     [clearTimersAndControllers, pollStatus]
   )
 
+  const selectReadyVideo = useCallback(
+    (video: VideoResponse) => {
+      clearTimersAndControllers()
+      lastFileRef.current = null
+      setUploadState({ status: 'ready', video })
+    },
+    [clearTimersAndControllers]
+  )
+
   const reset = useCallback(() => {
     clearTimersAndControllers()
     lastFileRef.current = null
@@ -195,5 +205,5 @@ export function useVideoUpload(): UseVideoUploadResult {
     }
   }, [startUpload])
 
-  return { uploadState, startUpload, reset, retry }
+  return { uploadState, startUpload, selectReadyVideo, reset, retry }
 }
