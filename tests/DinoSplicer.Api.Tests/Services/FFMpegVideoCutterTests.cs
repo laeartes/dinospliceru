@@ -6,6 +6,7 @@ using FFMpegCore;
 
 using FluentAssertions;
 
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -251,7 +252,9 @@ public class FFMpegVideoCutterTests : IDisposable
     [Fact]
     public void ProgramDiContainer_ResolvesVideoCutterAndDependencies()
     {
-        using WebApplicationFactory<Program> factory = new();
+        using WebApplicationFactory<Program> baseFactory = new();
+        using WebApplicationFactory<Program> factory = baseFactory.WithWebHostBuilder(b =>
+            b.UseSetting("Database:MigrateOnStartup", "false"));
 
         IVideoCutter cutter = factory.Services.GetRequiredService<IVideoCutter>();
         IFFMpegRunner runner = factory.Services.GetRequiredService<IFFMpegRunner>();

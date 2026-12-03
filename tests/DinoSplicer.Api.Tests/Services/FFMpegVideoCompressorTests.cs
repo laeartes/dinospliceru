@@ -6,6 +6,7 @@ using FFMpegCore;
 
 using FluentAssertions;
 
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -378,7 +379,9 @@ public class FFMpegVideoCompressorTests : IDisposable
     [Fact]
     public void ProgramDiContainer_ResolvesVideoCompressor()
     {
-        using WebApplicationFactory<Program> factory = new();
+        using WebApplicationFactory<Program> baseFactory = new();
+        using WebApplicationFactory<Program> factory = baseFactory.WithWebHostBuilder(b =>
+            b.UseSetting("Database:MigrateOnStartup", "false"));
 
         IVideoCompressor compressor = factory.Services.GetRequiredService<IVideoCompressor>();
 

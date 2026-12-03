@@ -47,8 +47,10 @@ public class ErrorResponseTests(VideoApiFactory factory) : IClassFixture<VideoAp
     public async Task UnhandledException_Returns500WithSafeApiErrorWithoutStackTrace()
     {
         await using WebApplicationFactory<Program> failingFactory = factory.WithWebHostBuilder(builder =>
-            builder.ConfigureServices(services =>
-                services.AddScoped<AppDbContext>(_ => throw new InvalidOperationException("secret db failure"))));
+            builder
+                .UseSetting("Database:MigrateOnStartup", "false")
+                .ConfigureServices(services =>
+                    services.AddScoped<AppDbContext>(_ => throw new InvalidOperationException("secret db failure"))));
         HttpClient client = failingFactory.CreateClient();
 
         HttpResponseMessage response = await client.GetAsync($"/api/splice-jobs/{Guid.NewGuid()}");
