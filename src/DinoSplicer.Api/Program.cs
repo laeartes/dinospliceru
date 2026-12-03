@@ -51,7 +51,13 @@ builder.Services.AddHostedService<VideoProcessingWorker>();
 // Splicing runs in the background as well; clients poll the job status
 builder.Services.AddSingleton<ISpliceRequestValidator, SpliceRequestValidator>();
 builder.Services.AddSingleton<IVideoSplicer, FFMpegVideoSplicer>();
-builder.Services.AddSingleton<IContentTypeProvider, FileExtensionContentTypeProvider>();
+builder.Services.AddSingleton<IContentTypeProvider>(_ =>
+{
+    FileExtensionContentTypeProvider provider = new();
+    provider.Mappings[".mkv"] = "video/x-matroska";
+    provider.Mappings[".avi"] = "video/x-msvideo";
+    return provider;
+});
 builder.Services.AddHostedService<SpliceProcessingWorker>();
 
 // Cut requests are validated against the source video before a CutJob is queued

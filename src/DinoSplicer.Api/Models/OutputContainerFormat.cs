@@ -3,5 +3,8 @@ namespace DinoSplicer.Api.Models;
 public enum OutputContainerFormat
 {
     Mp4,
-    Webm
+    Webm,
+    Mov,
+    Mkv,
+    Avi
 }
