@@ -45,6 +45,11 @@ pnpm-debug.log*
 /tests/output/
 /tests/tmp/
 
+# CI and coverage
+TestResults/
+coverage-results/
+coverage/
+
 # Operating-system files
 .DS_Store
 Thumbs.db

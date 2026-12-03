@@ -1,0 +1,102 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [ "main" ]
+  push:
+    branches: [ "main" ]
+
+permissions:
+  contents: read
+
+# Cancel superseded runs on PRs only
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  backend:
+    name: Backend
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Install ffmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      - name: Restore dependencies
+        run: dotnet restore dinospliceru.slnx
+
+      - name: Verify formatting
+        run: dotnet format dinospliceru.slnx --verify-no-changes --no-restore
+
+      - name: Build
+        run: dotnet build dinospliceru.slnx --no-restore
+
+      - name: Test with coverage
+        run: dotnet test dinospliceru.slnx --no-build --settings coverlet.runsettings --results-directory coverage-results --verbosity normal
+
+      - name: Install ReportGenerator
+        run: dotnet tool install -g dotnet-reportgenerator-globaltool
+
+      - name: Generate coverage report
+        run: reportgenerator -reports:"coverage-results/**/coverage.cobertura.xml" -targetdir:coverage -reporttypes:"TextSummary;Html"
+
+      - name: Enforce 80% coverage
+        run: |
+          line=$(grep -oP 'Line coverage: \K[0-9.]+' coverage/Summary.txt)
+          branch=$(grep -oP 'Branch coverage: \K[0-9.]+' coverage/Summary.txt)
+          method=$(grep -oP '^\s*Method coverage: \K[0-9.]+' coverage/Summary.txt)
+          echo "Line coverage: ${line}%"
+          echo "Branch coverage: ${branch}%"
+          echo "Method coverage: ${method}%"
+          status=0
+          for metric in "Line:$line" "Branch:$branch" "Method:$method"; do
+            name=${metric%%:*}; pct=${metric##*:}
+            awk -v p="$pct" 'BEGIN { exit (p >= 80) ? 0 : 1 }' || { echo "::error::${name} coverage ${pct}% is below 80%"; status=1; }
+          done
+          exit $status
+          
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: backend-coverage
+          path: coverage
+
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Setup Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Build
+        run: npm run build
+
+      - name: Test with coverage
+        run: npm run test:coverage
