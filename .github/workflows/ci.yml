@@ -6,10 +6,13 @@ on:
   push:
     branches: [ "main" ]
 
-# Cancel superseded runs on the same branch/PR
+permissions:
+  contents: read
+
+# Cancel superseded runs on PRs only
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   backend:
