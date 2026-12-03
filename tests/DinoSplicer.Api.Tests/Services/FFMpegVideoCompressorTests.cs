@@ -286,6 +286,42 @@ public class FFMpegVideoCompressorTests : IDisposable
         args.Should().NotContain("-movflags");
     }
 
+    [Theory]
+    [InlineData(OutputContainerFormat.Mov, VideoCodecOption.H264, "libx264", "aac", true)]
+    [InlineData(OutputContainerFormat.Mkv, VideoCodecOption.H264, "libx264", "aac", false)]
+    [InlineData(OutputContainerFormat.Mkv, VideoCodecOption.Vp9, "libvpx-vp9", "libopus", false)]
+    [InlineData(OutputContainerFormat.Avi, VideoCodecOption.H264, "libx264", "libmp3lame", false)]
+    public void BuildOutputArguments_ExpandedFormats_ContainsExpectedCodecsAndFlags(
+        OutputContainerFormat format,
+        VideoCodecOption codec,
+        string expectedVideoCodec,
+        string expectedAudioCodec,
+        bool expectFaststart)
+    {
+        CompressionRequest request = new()
+        {
+            Format = format,
+            VideoCodec = codec,
+            Crf = 23,
+            AudioBitrateKbps = 128,
+            Preset = EncodingPresetOption.Medium,
+        };
+
+        string args = FFMpegVideoCompressor.BuildOutputArguments(request);
+
+        args.Should().Contain($"-c:v {expectedVideoCodec}");
+        args.Should().Contain($"-c:a {expectedAudioCodec}");
+        args.Should().Contain("-b:a 128k");
+        if (expectFaststart)
+        {
+            args.Should().Contain("-movflags +faststart");
+        }
+        else
+        {
+            args.Should().NotContain("-movflags");
+        }
+    }
+
     [Fact]
     public void CalculateTargetVideoBitrateKbps_ComputesExpectedBitrateAfterOverheadAndAudio()
     {

@@ -68,6 +68,10 @@ public class CompressionRequestValidatorTests
     [InlineData(OutputContainerFormat.Webm, VideoCodecOption.Vp9, 0)]
     [InlineData(OutputContainerFormat.Webm, VideoCodecOption.Vp9, 31)]
     [InlineData(OutputContainerFormat.Webm, VideoCodecOption.Vp9, 63)]
+    [InlineData(OutputContainerFormat.Mov, VideoCodecOption.H264, 23)]
+    [InlineData(OutputContainerFormat.Mkv, VideoCodecOption.H264, 23)]
+    [InlineData(OutputContainerFormat.Mkv, VideoCodecOption.Vp9, 31)]
+    [InlineData(OutputContainerFormat.Avi, VideoCodecOption.H264, 23)]
     public void Validate_ValidFormatCodecAndCrf_DoesNotThrow(
         OutputContainerFormat format,
         VideoCodecOption codec,
@@ -120,6 +124,8 @@ public class CompressionRequestValidatorTests
     [Theory]
     [InlineData(OutputContainerFormat.Mp4, VideoCodecOption.Vp9)]
     [InlineData(OutputContainerFormat.Webm, VideoCodecOption.H264)]
+    [InlineData(OutputContainerFormat.Mov, VideoCodecOption.Vp9)]
+    [InlineData(OutputContainerFormat.Avi, VideoCodecOption.Vp9)]
     public void Validate_IncompatibleFormatAndCodec_ThrowsIncompatibleContainerCodec(
         OutputContainerFormat format,
         VideoCodecOption codec)
