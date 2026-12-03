@@ -46,7 +46,7 @@ pnpm-debug.log*
 /tests/tmp/
 
 # CI and coverage
-TestResults/ 
+TestResults/
 coverage-results/
 coverage/
 
