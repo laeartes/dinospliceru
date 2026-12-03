@@ -341,11 +341,12 @@ describe('App', () => {
     const overviewTab = await screen.findByTestId('workspace-tab-overview')
     const cutterTab = screen.getByTestId('workspace-tab-cutter')
     const compressorTab = screen.getByTestId('workspace-tab-compressor')
+    const converterTab = screen.getByTestId('workspace-tab-converter')
     const splicerTab = screen.getByTestId('workspace-tab-splicer')
 
     expect(overviewTab).toHaveAttribute('aria-selected', 'true')
 
-    // Keyboard arrow navigation from Overview -> Cut -> Compress -> Splice
+    // Keyboard arrow navigation from Overview -> Cut -> Compress -> Convert -> Splice
     fireEvent.keyDown(overviewTab, { key: 'ArrowRight' })
     expect(cutterTab).toHaveAttribute('aria-selected', 'true')
     expect(document.activeElement).toBe(cutterTab)
@@ -358,6 +359,11 @@ describe('App', () => {
     fireEvent.change(screen.getByTestId('crf-input'), { target: { value: '28' } })
 
     fireEvent.keyDown(compressorTab, { key: 'ArrowRight' })
+    expect(converterTab).toHaveAttribute('aria-selected', 'true')
+    expect(document.activeElement).toBe(converterTab)
+    fireEvent.click(screen.getByTestId('convert-format-avi'))
+
+    fireEvent.keyDown(converterTab, { key: 'ArrowRight' })
     expect(splicerTab).toHaveAttribute('aria-selected', 'true')
     expect(document.activeElement).toBe(splicerTab)
     fireEvent.change(screen.getByTestId('splice-value-input'), { target: { value: '15' } })
@@ -373,6 +379,9 @@ describe('App', () => {
 
     fireEvent.click(compressorTab)
     expect(screen.getByTestId('crf-input')).toHaveValue('28')
+
+    fireEvent.click(converterTab)
+    expect(screen.getByTestId('convert-format-avi')).toHaveAttribute('aria-checked', 'true')
 
     fireEvent.click(splicerTab)
     expect(screen.getByTestId('splice-value-input')).toHaveValue('15')
@@ -477,5 +486,63 @@ describe('App', () => {
     fireEvent.click(screen.getByTestId('workspace-tab-overview'))
     expect(screen.getByTestId('upload-another-btn')).toBeDisabled()
     expect(screen.getByTestId('active-jobs-guard-msg')).toHaveTextContent(/Cut/)
+  })
+
+  it('navigates to ConvertPanel from workspace tab and overview button', async () => {
+    class MockXHR {
+      upload = { onprogress: null }
+      status = 201
+      responseText = JSON.stringify({
+        id: 'app-conv-vid',
+        fileName: 'clip.mkv',
+        sizeBytes: 1024,
+        status: 'Uploaded',
+      })
+      onload: (() => void) | null = null
+      open() {}
+      send() {
+        setTimeout(() => this.onload?.(), 0)
+      }
+    }
+    vi.stubGlobal('XMLHttpRequest', MockXHR)
+
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(okResponse())
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: () =>
+          Promise.resolve({
+            id: 'app-conv-vid',
+            fileName: 'clip.mkv',
+            contentType: 'video/x-matroska',
+            sizeBytes: 1024,
+            durationSeconds: 30.0,
+            resolution: { width: 1280, height: 720 },
+            codec: 'h264',
+            status: 'Ready',
+            createdAt: '2026-12-03T10:00:00Z',
+          }),
+      })
+    vi.stubGlobal('fetch', fetchMock)
+
+    render(<App />)
+
+    expect(await screen.findByRole('region', { name: /video uploader/i })).toBeInTheDocument()
+    const input = screen.getByTestId('file-input')
+    fireEvent.change(input, { target: { files: [new File(['x'], 'clip.mkv', { type: 'video/x-matroska' })] } })
+    fireEvent.click(screen.getByTestId('confirm-upload'))
+
+    const convertBtn = await screen.findByTestId('open-converter-btn')
+    fireEvent.click(convertBtn)
+
+    expect(screen.getByTestId('convert-panel')).toBeInTheDocument()
+    expect(screen.getByTestId('workspace-tab-converter')).toHaveAttribute('aria-selected', 'true')
+
+    fireEvent.click(screen.getByTestId('convert-back-btn'))
+    expect(screen.getByTestId('workspace-tab-overview')).toHaveAttribute('aria-selected', 'true')
+
+    fireEvent.click(screen.getByTestId('workspace-tab-converter'))
+    expect(screen.getByTestId('workspace-tab-converter')).toHaveAttribute('aria-selected', 'true')
   })
 })

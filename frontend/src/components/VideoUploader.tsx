@@ -52,6 +52,8 @@ interface VideoUploaderProps {
   isCutting?: boolean
   onOpenCompressor?: () => void
   isCompressing?: boolean
+  onOpenConverter?: () => void
+  isConverting?: boolean
 }
 
 function VideoUploader({
@@ -64,6 +66,8 @@ function VideoUploader({
   isCutting = false,
   onOpenCompressor,
   isCompressing = false,
+  onOpenConverter,
+  isConverting = false,
 }: VideoUploaderProps) {
   const [isDragging, setIsDragging] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -187,6 +191,7 @@ function VideoUploader({
   const activeTools: string[] = []
   if (isCutting) activeTools.push('Cut')
   if (isCompressing) activeTools.push('Compress')
+  if (isConverting) activeTools.push('Convert')
   if (isSplicing) activeTools.push('Splicer')
   const hasActiveJobs = activeTools.length > 0
 
@@ -401,6 +406,21 @@ function VideoUploader({
                   </>
                 ) : (
                   <span>Compress (｡•̀ᴗ-)✧ ✦</span>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={onOpenConverter}
+                className="inline-flex items-center gap-2 bg-cyber-dark px-5 py-2 font-medium text-white hover:bg-slate-700 hover:-translate-y-0.5 hover:shadow-[3px_3px_0px_#86cecb] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyber-dark focus-visible:ring-offset-2 transition-all cursor-pointer"
+                data-testid="open-converter-btn"
+              >
+                {isConverting ? (
+                  <>
+                    <span className="h-2 w-2 rounded-full bg-cyber-cyan animate-pulse" aria-hidden="true" />
+                    <span>Convert (processing...) ( •̀_•́ ) ✦</span>
+                  </>
+                ) : (
+                  <span>Convert (｡•̀ᴗ-)✧ ✦</span>
                 )}
               </button>
               <button
