@@ -12,6 +12,7 @@ import { formatFileSize } from '../utils/formatFileSize'
 import { formatTimestamp } from '../utils/cutValidation'
 import {
   MIN_CRF,
+  OUTPUT_FORMAT_OPTIONS,
   RESOLUTION_PRESET_DIMENSIONS,
   calculateSizeSavings,
   getCompatibleCodec,
@@ -334,41 +335,36 @@ export default function CompressionPanel({
             <p className="block text-xs font-mono text-slate-600 mb-2 uppercase tracking-wide">
               1. Container &amp; Codec:
             </p>
-            <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Container format">
-              <button
-                type="button"
-                role="radio"
-                aria-checked={format === 'Mp4'}
-                onClick={() => handleFormatChange('Mp4')}
-                className={`border px-3 py-2 text-left font-mono focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyber-cyan transition-colors cursor-pointer ${
-                  format === 'Mp4'
-                    ? 'border-cyber-cyan bg-cyber-cyan/15 text-cyber-dark font-bold'
-                    : 'border-cyber-border bg-white text-slate-600 hover:border-slate-400'
-                }`}
-                data-testid="format-mp4"
-              >
-                <span className="block text-sm">MP4 / H.264</span>
-                <span className="block text-[11px] font-normal text-slate-500">
-                  Universal compatibility ✦
-                </span>
-              </button>
-              <button
-                type="button"
-                role="radio"
-                aria-checked={format === 'Webm'}
-                onClick={() => handleFormatChange('Webm')}
-                className={`border px-3 py-2 text-left font-mono focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyber-pink transition-colors cursor-pointer ${
-                  format === 'Webm'
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2" role="radiogroup" aria-label="Container format">
+              {OUTPUT_FORMAT_OPTIONS.map((option) => {
+                const isSelected = format === option.value
+                const activeClasses =
+                  option.value === 'Webm'
                     ? 'border-cyber-pink bg-cyber-pink/10 text-cyber-dark font-bold'
-                    : 'border-cyber-border bg-white text-slate-600 hover:border-slate-400'
-                }`}
-                data-testid="format-webm"
-              >
-                <span className="block text-sm">WebM / VP9</span>
-                <span className="block text-[11px] font-normal text-slate-500">
-                  Web-optimized compression ✦
-                </span>
-              </button>
+                    : 'border-cyber-cyan bg-cyber-cyan/15 text-cyber-dark font-bold'
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={isSelected}
+                    onClick={() => handleFormatChange(option.value)}
+                    className={`border px-3 py-2 text-left font-mono focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyber-cyan transition-colors cursor-pointer ${
+                      isSelected
+                        ? activeClasses
+                        : 'border-cyber-border bg-white text-slate-600 hover:border-slate-400'
+                    }`}
+                    data-testid={`format-${option.value.toLowerCase()}`}
+                  >
+                    <span className="block text-sm">
+                      {option.label} / {option.defaultCodec === 'Vp9' ? 'VP9' : 'H.264'}
+                    </span>
+                    <span className="block text-[11px] font-normal text-slate-500">
+                      {option.description} ✦
+                    </span>
+                  </button>
+                )
+              })}
             </div>
             <p className="mt-1 text-[11px] font-mono text-slate-400" data-testid="selected-codec-info">
               Active codec: {videoCodec} (CRF {MIN_CRF}–{maxCrf})

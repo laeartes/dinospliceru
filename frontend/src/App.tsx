@@ -5,10 +5,11 @@ import VideoUploader from './components/VideoUploader'
 import SplicePanel from './components/SplicePanel'
 import CutPanel from './components/CutPanel'
 import CompressionPanel from './components/CompressionPanel'
+import ConvertPanel from './components/ConvertPanel'
 import { useUploadConfig } from './hooks/useUploadConfig'
 import type { VideoResponse } from './api/videoApi'
 
-type WorkspaceView = 'overview' | 'cutter' | 'compressor' | 'splicer'
+type WorkspaceView = 'overview' | 'cutter' | 'compressor' | 'converter' | 'splicer'
 
 const WORKSPACE_TABS: ReadonlyArray<{
   id: WorkspaceView
@@ -19,6 +20,7 @@ const WORKSPACE_TABS: ReadonlyArray<{
   { id: 'overview', label: 'Overview', symbol: '✦', accentClass: 'border-t-cyber-dark' },
   { id: 'cutter', label: 'Cut', symbol: '✧', accentClass: 'border-t-cyber-pink' },
   { id: 'compressor', label: 'Compress', symbol: '♡', accentClass: 'border-t-cyber-teal' },
+  { id: 'converter', label: 'Convert', symbol: '◇', accentClass: 'border-t-cyber-cyan' },
   { id: 'splicer', label: 'Splice', symbol: '★', accentClass: 'border-t-cyber-cyan' },
 ]
 
@@ -30,17 +32,20 @@ function App() {
   const [isSplicing, setIsSplicing] = useState(false)
   const [isCutting, setIsCutting] = useState(false)
   const [isCompressing, setIsCompressing] = useState(false)
+  const [isConverting, setIsConverting] = useState(false)
 
   const tabRefs = useRef<Record<WorkspaceView, HTMLButtonElement | null>>({
     overview: null,
     cutter: null,
     compressor: null,
+    converter: null,
     splicer: null,
   })
   const panelRefs = useRef<Record<WorkspaceView, HTMLDivElement | null>>({
     overview: null,
     cutter: null,
     compressor: null,
+    converter: null,
     splicer: null,
   })
 
@@ -51,6 +56,7 @@ function App() {
       setIsSplicing(false)
       setIsCutting(false)
       setIsCompressing(false)
+      setIsConverting(false)
     }
   }, [])
 
@@ -66,6 +72,7 @@ function App() {
   function isToolActive(view: WorkspaceView): boolean {
     if (view === 'cutter') return isCutting
     if (view === 'compressor') return isCompressing
+    if (view === 'converter') return isConverting
     if (view === 'splicer') return isSplicing
     return false
   }
@@ -100,7 +107,7 @@ function App() {
               <div
                 role="tablist"
                 aria-label="Video workspace tools"
-                className="-mb-[2px] relative z-10 grid grid-cols-4 border-2 border-b-0 border-cyber-border bg-slate-100 divide-x divide-cyber-border"
+                className="-mb-[2px] relative z-10 grid grid-cols-5 border-2 border-b-0 border-cyber-border bg-slate-100 divide-x divide-cyber-border"
                 data-testid="workspace-tablist"
               >
                 {WORKSPACE_TABS.map((tab, index) => {
@@ -170,6 +177,8 @@ function App() {
                 isCutting={isCutting}
                 onOpenCompressor={() => navigateToView('compressor', true)}
                 isCompressing={isCompressing}
+                onOpenConverter={() => navigateToView('converter', true)}
+                isConverting={isConverting}
               />
             </div>
 
@@ -228,6 +237,24 @@ function App() {
                     video={readyVideo}
                     onBack={() => navigateToView('overview', true)}
                     onCompressingChange={setIsCompressing}
+                  />
+                </div>
+                <div
+                  ref={(el) => {
+                    panelRefs.current.converter = el
+                  }}
+                  id="workspace-panel-converter"
+                  role="tabpanel"
+                  aria-labelledby="workspace-tab-converter"
+                  tabIndex={-1}
+                  hidden={currentView !== 'converter'}
+                  className={currentView === 'converter' ? 'block focus:outline-none' : 'hidden'}
+                >
+                  <ConvertPanel
+                    key={readyVideo.id}
+                    video={readyVideo}
+                    onBack={() => navigateToView('overview', true)}
+                    onConvertingChange={setIsConverting}
                   />
                 </div>
               </>

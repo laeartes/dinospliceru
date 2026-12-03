@@ -316,10 +316,13 @@ public class FFMpegVideoCompressor(
             return string.Join(' ', args);
         }
 
-        string audioCodec = request.Format switch
+        string audioCodec = (request.Format, request.VideoCodec) switch
         {
-            OutputContainerFormat.Mp4 => "aac",
-            OutputContainerFormat.Webm => "libopus",
+            (OutputContainerFormat.Mp4, _) or (OutputContainerFormat.Mov, _) => "aac",
+            (OutputContainerFormat.Webm, _) => "libopus",
+            (OutputContainerFormat.Mkv, VideoCodecOption.Vp9) => "libopus",
+            (OutputContainerFormat.Mkv, _) => "aac",
+            (OutputContainerFormat.Avi, _) => "libmp3lame",
             _ => throw new ArgumentOutOfRangeException(nameof(request), request.Format, "Unsupported container format."),
         };
 
@@ -334,7 +337,7 @@ public class FFMpegVideoCompressor(
             args.Add($"-b:a {DefaultAudioBitrateKbps.ToString(CultureInfo.InvariantCulture)}k");
         }
 
-        if (request.Format == OutputContainerFormat.Mp4)
+        if (request.Format is OutputContainerFormat.Mp4 or OutputContainerFormat.Mov)
         {
             args.Add("-movflags +faststart");
         }
@@ -443,6 +446,9 @@ public class FFMpegVideoCompressor(
         {
             OutputContainerFormat.Mp4 => ".mp4",
             OutputContainerFormat.Webm => ".webm",
+            OutputContainerFormat.Mov => ".mov",
+            OutputContainerFormat.Mkv => ".mkv",
+            OutputContainerFormat.Avi => ".avi",
             _ => throw new ArgumentOutOfRangeException(nameof(format), format, "Unsupported container format."),
         };
     }

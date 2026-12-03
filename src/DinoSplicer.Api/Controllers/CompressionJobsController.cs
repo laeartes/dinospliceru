@@ -72,7 +72,7 @@ public class CompressionJobsController(
             throw CreateOutputFileMissingException();
         }
 
-        // The output extension (.mp4 or .webm) tells the content type
+        // The output extension tells the content type
         if (!contentTypeProvider.TryGetContentType(job.OutputFileName, out string? contentType))
         {
             contentType = MediaTypeNames.Application.Octet;

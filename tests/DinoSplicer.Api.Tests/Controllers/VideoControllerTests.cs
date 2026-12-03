@@ -75,16 +75,26 @@ public class VideoControllerTests(VideoApiFactory factory) : IClassFixture<Video
     }
 
     [Fact]
+    public async Task Upload_ValidAviFile_Returns201()
+    {
+        HttpClient client = factory.CreateClient();
+
+        HttpResponseMessage response = await client.PostAsync(UploadUrl, CreateUpload(("clip.avi", "video/x-msvideo", 1024)));
+
+        response.StatusCode.Should().Be(HttpStatusCode.Created);
+    }
+
+    [Fact]
     public async Task Upload_FormatAddedInConfig_Returns201()
     {
         await using WebApplicationFactory<Program> customFactory = factory.WithConfiguration(new Dictionary<string, string?>
         {
-            ["VideoUpload:AllowedExtensions:4"] = ".avi",
-            ["VideoUpload:AllowedContentTypes:5"] = "video/x-msvideo",
+            ["VideoUpload:AllowedExtensions:5"] = ".flv",
+            ["VideoUpload:AllowedContentTypes:6"] = "video/x-flv",
         });
         HttpClient client = customFactory.CreateClient();
 
-        HttpResponseMessage response = await client.PostAsync(UploadUrl, CreateUpload(("clip.avi", "video/x-msvideo", 1024)));
+        HttpResponseMessage response = await client.PostAsync(UploadUrl, CreateUpload(("clip.flv", "video/x-flv", 1024)));
 
         response.StatusCode.Should().Be(HttpStatusCode.Created);
     }
