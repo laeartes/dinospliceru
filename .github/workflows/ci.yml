@@ -52,10 +52,19 @@ jobs:
 
       - name: Enforce 80% coverage
         run: |
-          pct=$(grep -oP 'Line coverage: \K[0-9.]+' coverage/Summary.txt)
-          echo "Line coverage: ${pct}%"
-          awk -v p="$pct" 'BEGIN { exit (p >= 80) ? 0 : 1 }' || { echo "::error::Line coverage ${pct}% is below the 80% threshold"; exit 1; }
-
+          line=$(grep -oP 'Line coverage: \K[0-9.]+' coverage/Summary.txt)
+          branch=$(grep -oP 'Branch coverage: \K[0-9.]+' coverage/Summary.txt)
+          method=$(grep -oP '^\s*Method coverage: \K[0-9.]+' coverage/Summary.txt)
+          echo "Line coverage: ${line}%"
+          echo "Branch coverage: ${branch}%"
+          echo "Method coverage: ${method}%"
+          status=0
+          for metric in "Line:$line" "Branch:$branch" "Method:$method"; do
+            name=${metric%%:*}; pct=${metric##*:}
+            awk -v p="$pct" 'BEGIN { exit (p >= 80) ? 0 : 1 }' || { echo "::error::${name} coverage ${pct}% is below 80%"; status=1; }
+          done
+          exit $status
+          
       - name: Upload coverage report
         if: always()
         uses: actions/upload-artifact@v5
