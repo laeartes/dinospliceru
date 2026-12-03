@@ -10,7 +10,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace DinoSplicer.Api.Tests.Services;
 
-public class VideoProcessingWorkerTests(VideoApiFactory factory) : IClassFixture<VideoApiFactory>
+public class VideoProcessingWorkerTests(WorkerlessVideoApiFactory factory) : IClassFixture<WorkerlessVideoApiFactory>
 {
     private async Task<Video> SeedVideoAsync(VideoStatus status, DateTime? createdAt = null)
     {
@@ -214,7 +214,8 @@ public class VideoProcessingWorkerTests(VideoApiFactory factory) : IClassFixture
         await cts.CancelAsync();
 
         await FluentActions.Awaiting(() => processTask).Should().ThrowAsync<OperationCanceledException>();
-        (await GetStatusAsync(video.Id)).Should().Be(VideoStatus.Uploaded);
+        // (await GetStatusAsync(video.Id)).Should().Be(VideoStatus.Uploaded); // temp change 
+        (await GetStatusAsync(video.Id)).Should().Be(VideoStatus.Uploaded, $"video id is {video.Id}"); // can delete later probably, but this was changed for diagnostic purposes
     }
 
     [Fact]
