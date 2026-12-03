@@ -50,6 +50,10 @@ public class CompressionRequestValidator : ICompressionRequestValidator
         {
             (OutputContainerFormat.Mp4, VideoCodecOption.H264) => true,
             (OutputContainerFormat.Webm, VideoCodecOption.Vp9) => true,
+            (OutputContainerFormat.Mov, VideoCodecOption.H264) => true,
+            (OutputContainerFormat.Mkv, VideoCodecOption.H264) => true,
+            (OutputContainerFormat.Mkv, VideoCodecOption.Vp9) => true,
+            (OutputContainerFormat.Avi, VideoCodecOption.H264) => true,
             _ => false,
         };
 
