@@ -175,6 +175,14 @@ public class VideoController(
             .FirstOrDefaultAsync(v => v.Id == id && v.SessionId == sessionId && v.ExpiresAt > now, cancellationToken)
             ?? throw CreateVideoNotFoundException(id);
 
+        if (video.Status != VideoStatus.Ready)
+        {
+            throw new ResourceConflictException(
+                $"The video is {video.Status}; it must be Ready before it can be previewed.",
+                ApiErrorCodes.VideoNotReady
+            );
+        }
+
         string storageDirectory = Path.GetFullPath(_options.StoragePath, environment.ContentRootPath);
         string fullPath = Path.Combine(storageDirectory, video.FileName);
         if (!await fileSystem.FileExistsAsync(fullPath, cancellationToken))
