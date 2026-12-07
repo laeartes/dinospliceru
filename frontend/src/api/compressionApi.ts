@@ -81,6 +81,7 @@ export async function startCompression(
 ): Promise<CompressionJobResponse> {
   const response = await fetch(apiUrl(`/api/videos/${encodeURIComponent(videoId)}/compress`), {
     method: 'POST',
+    credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(request),
     signal,
@@ -105,6 +106,7 @@ export async function getCompressionJob(
 ): Promise<CompressionJobResponse> {
   const response = await fetch(apiUrl(`/api/compression-jobs/${encodeURIComponent(jobId)}`), {
     method: 'GET',
+    credentials: 'include',
     signal,
   })
 
@@ -130,6 +132,7 @@ export async function getCompressionJob(
 export async function deleteCompressionJob(jobId: string, signal?: AbortSignal): Promise<void> {
   const response = await fetch(apiUrl(`/api/compression-jobs/${encodeURIComponent(jobId)}`), {
     method: 'DELETE',
+    credentials: 'include',
     signal,
   })
 

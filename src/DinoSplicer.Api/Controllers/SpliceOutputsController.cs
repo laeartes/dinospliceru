@@ -19,7 +19,8 @@ public class SpliceOutputsController(
     IOptions<VideoUploadOptions> uploadOptions,
     IWebHostEnvironment environment,
     IContentTypeProvider contentTypeProvider,
-    IFileSystem fileSystem
+    IFileSystem fileSystem,
+    ISessionContext sessionContext
 ) : ApiControllerBase
 {
     private readonly VideoUploadOptions _options = uploadOptions.Value;
@@ -27,10 +28,20 @@ public class SpliceOutputsController(
     [HttpGet("{id:guid}/download")]
     public async Task<IActionResult> Download(Guid id, CancellationToken cancellationToken)
     {
+        DateTime now = DateTime.UtcNow;
+        Guid sessionId = sessionContext.SessionId;
+
         SpliceOutput output = await db.SpliceOutputs
             .AsNoTracking()
             .Include(o => o.SpliceJob)
-            .FirstOrDefaultAsync(o => o.Id == id, cancellationToken)
+            .FirstOrDefaultAsync(
+                o => o.Id == id
+                    && o.SpliceJob != null
+                    && o.SpliceJob.SourceVideo != null
+                    && o.SpliceJob.SourceVideo.SessionId == sessionId
+                    && o.SpliceJob.SourceVideo.ExpiresAt > now,
+                cancellationToken
+            )
             ?? throw new ResourceNotFoundException(
                 $"No splice output with id '{id}' exists.",
                 ApiErrorCodes.SpliceOutputNotFound

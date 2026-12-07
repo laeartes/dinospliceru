@@ -12,6 +12,10 @@ function okResponse() {
   return { ok: true, status: 200, json: () => Promise.resolve({ videoUpload }) }
 }
 
+function emptyVideosResponse() {
+  return { ok: true, status: 200, json: () => Promise.resolve([]) }
+}
+
 describe('App', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
@@ -57,6 +61,7 @@ describe('App', () => {
     const fetchMock = vi.fn()
       .mockRejectedValueOnce(new TypeError('Failed to fetch'))
       .mockResolvedValueOnce(okResponse())
+      .mockResolvedValueOnce(emptyVideosResponse())
     vi.stubGlobal('fetch', fetchMock)
 
     render(<App />)
@@ -67,7 +72,7 @@ describe('App', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Retry ( -_ -)' }))
 
     expect(await screen.findByRole('region', { name: /video uploader/i })).toBeInTheDocument()
-    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/api/config'))).toHaveLength(2)
   })
 
   it('renders Ready overview with workspace tabs and tool buttons, and preserves Splicer inputs across navigation', async () => {
@@ -90,6 +95,7 @@ describe('App', () => {
 
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(okResponse())
+      .mockResolvedValueOnce(emptyVideosResponse())
       .mockResolvedValueOnce({
         ok: true,
         status: 200,
@@ -167,6 +173,7 @@ describe('App', () => {
 
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(okResponse())
+      .mockResolvedValueOnce(emptyVideosResponse())
       .mockResolvedValueOnce({
         ok: true,
         status: 200,
@@ -246,6 +253,7 @@ describe('App', () => {
 
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(okResponse())
+      .mockResolvedValueOnce(emptyVideosResponse())
       .mockResolvedValueOnce({
         ok: true,
         status: 200,
@@ -313,6 +321,7 @@ describe('App', () => {
 
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(okResponse())
+      .mockResolvedValueOnce(emptyVideosResponse())
       .mockResolvedValueOnce({
         ok: true,
         status: 200,
@@ -398,6 +407,7 @@ describe('App', () => {
 
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(okResponse())
+      .mockResolvedValueOnce(emptyVideosResponse())
       .mockResolvedValueOnce({
         ok: true,
         status: 200,
@@ -477,5 +487,41 @@ describe('App', () => {
     fireEvent.click(screen.getByTestId('workspace-tab-overview'))
     expect(screen.getByTestId('upload-another-btn')).toBeDisabled()
     expect(screen.getByTestId('active-jobs-guard-msg')).toHaveTextContent(/Cut/)
+  })
+
+  it('restores saved session videos on load and lets the user resume one directly into the workspace', async () => {
+    const futureExpiry = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(okResponse())
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: () =>
+          Promise.resolve([
+            {
+              id: 'saved-vid-42',
+              fileName: 'returned_clip.mkv',
+              contentType: 'video/x-matroska',
+              sizeBytes: 4096,
+              durationSeconds: 60,
+              resolution: { width: 1280, height: 720 },
+              codec: 'h264',
+              status: 'Ready',
+              createdAt: '2026-12-02T10:00:00Z',
+              expiresAt: futureExpiry,
+            },
+          ]),
+      })
+    vi.stubGlobal('fetch', fetchMock)
+
+    render(<App />)
+
+    expect(await screen.findByTestId('saved-videos-section')).toBeInTheDocument()
+    expect(screen.getByTestId('saved-video-item-saved-vid-42')).toHaveTextContent('returned_clip.mkv')
+
+    fireEvent.click(screen.getByTestId('resume-saved-video-saved-vid-42'))
+
+    expect(await screen.findByTestId('workspace-tablist')).toBeInTheDocument()
+    expect(screen.getByTestId('ready-file-name')).toHaveTextContent('returned_clip.mkv')
   })
 })

@@ -18,7 +18,8 @@ public class VideoController(
     IWebHostEnvironment environment,
     IBackgroundJobQueue<Video> processingQueue,
     IVideoAccessCoordinator accessCoordinator,
-    IFileSystem fileSystem
+    IFileSystem fileSystem,
+    ISessionContext sessionContext
 ) : ApiControllerBase
 
 {
@@ -82,12 +83,16 @@ public class VideoController(
         string storageDirectory = Path.GetFullPath(_options.StoragePath, environment.ContentRootPath);
         await fileSystem.CreateDirectoryIfNotExistsAsync(storageDirectory, cancellationToken);
 
+        DateTime now = DateTime.UtcNow;
         Video video = new()
         {
+            SessionId = sessionContext.SessionId,
             OriginalFileName = Path.GetFileName(file.FileName),
             ContentType = file.ContentType,
             SizeBytes = file.Length,
             Status = VideoStatus.Uploaded,
+            CreatedAt = now,
+            ExpiresAt = now.Add(Video.RetentionPeriod),
         };
         video.FileName = $"{video.Id}{Path.GetExtension(file.FileName).ToLowerInvariant()}";
         string fullPath = Path.Combine(storageDirectory, video.FileName);
@@ -130,13 +135,58 @@ public class VideoController(
         return Created($"/api/videos/{video.Id}", response);
     }
 
+    [HttpGet]
+    public async Task<ActionResult<IReadOnlyList<VideoResponse>>> List(CancellationToken cancellationToken)
+    {
+        DateTime now = DateTime.UtcNow;
+        Guid sessionId = sessionContext.SessionId;
+
+        List<Video> videos = await db.Videos
+            .AsNoTracking()
+            .Where(v => v.SessionId == sessionId && v.ExpiresAt > now)
+            .OrderByDescending(v => v.CreatedAt)
+            .ToListAsync(cancellationToken);
+
+        return videos.Select(VideoResponse.FromVideo).ToList();
+    }
+
     [HttpGet("{id:guid}")]
     public async Task<ActionResult<VideoResponse>> GetById(Guid id, CancellationToken cancellationToken)
     {
-        Video video = await db.Videos.FindAsync([id], cancellationToken)
+        DateTime now = DateTime.UtcNow;
+        Guid sessionId = sessionContext.SessionId;
+
+        Video video = await db.Videos
+            .AsNoTracking()
+            .FirstOrDefaultAsync(v => v.Id == id && v.SessionId == sessionId && v.ExpiresAt > now, cancellationToken)
             ?? throw CreateVideoNotFoundException(id);
 
         return VideoResponse.FromVideo(video);
+    }
+
+    [HttpGet("{id:guid}/stream")]
+    public async Task<IActionResult> Stream(Guid id, CancellationToken cancellationToken)
+    {
+        DateTime now = DateTime.UtcNow;
+        Guid sessionId = sessionContext.SessionId;
+
+        Video video = await db.Videos
+            .AsNoTracking()
+            .FirstOrDefaultAsync(v => v.Id == id && v.SessionId == sessionId && v.ExpiresAt > now, cancellationToken)
+            ?? throw CreateVideoNotFoundException(id);
+
+        string storageDirectory = Path.GetFullPath(_options.StoragePath, environment.ContentRootPath);
+        string fullPath = Path.Combine(storageDirectory, video.FileName);
+        if (!await fileSystem.FileExistsAsync(fullPath, cancellationToken))
+        {
+            throw CreateVideoNotFoundException(id);
+        }
+
+        string contentType = string.IsNullOrWhiteSpace(video.ContentType)
+            ? "application/octet-stream"
+            : video.ContentType;
+
+        return PhysicalFile(fullPath, contentType, enableRangeProcessing: true);
     }
 
     [HttpDelete("{id:guid}")]
@@ -152,7 +202,11 @@ public class VideoController(
 
         try
         {
-            Video video = await db.Videos.FindAsync([id], cancellationToken)
+            DateTime now = DateTime.UtcNow;
+            Guid sessionId = sessionContext.SessionId;
+
+            Video video = await db.Videos
+                .FirstOrDefaultAsync(v => v.Id == id && v.SessionId == sessionId && v.ExpiresAt > now, cancellationToken)
                 ?? throw CreateVideoNotFoundException(id);
 
             // FFmpeg may have the file open while processing, so deleting now could fail or break the job
