@@ -29,6 +29,23 @@ public class SessionIsolationTests(VideoApiFactory factory) : IClassFixture<Vide
     }
 
     [Fact]
+    public async Task SubsequentRequestWithValidCookie_PreservesSessionIdAndRefreshes48HourMaxAge()
+    {
+        Guid existingSessionId = Guid.NewGuid();
+        using HttpClient client = factory.CreateSessionClient(existingSessionId);
+
+        HttpResponseMessage response = await client.GetAsync("/api/videos");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        response.Headers.TryGetValues("Set-Cookie", out IEnumerable<string>? cookies).Should().BeTrue();
+        string sessionCookie = cookies!.Single(c => c.StartsWith($"{SessionCookieMiddleware.CookieName}=", StringComparison.Ordinal));
+        sessionCookie.Should().StartWith($"{SessionCookieMiddleware.CookieName}={existingSessionId:D};");
+        sessionCookie.ToLowerInvariant().Should().Contain("httponly");
+        sessionCookie.ToLowerInvariant().Should().Contain("samesite=lax");
+        sessionCookie.ToLowerInvariant().Should().Contain("max-age=172800");
+    }
+
+    [Fact]
     public async Task ListVideos_ReturnsOnlyCallersNonExpiredVideosNewestFirst()
     {
         Guid sessionA = Guid.NewGuid();

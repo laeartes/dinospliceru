@@ -12,16 +12,18 @@ public class SessionCookieMiddleware(RequestDelegate next, IWebHostEnvironment e
         if (!TryReadSessionId(context.Request, out Guid sessionId))
         {
             sessionId = Guid.NewGuid();
-            context.Response.Cookies.Append(CookieName, sessionId.ToString("D"), new CookieOptions
-            {
-                HttpOnly = true,
-                SameSite = SameSiteMode.Lax,
-                Secure = context.Request.IsHttps || !environment.IsDevelopment(),
-                MaxAge = SessionLifetime,
-                Path = "/",
-                IsEssential = true,
-            });
         }
+
+        // Refresh the sliding 48h window on every request so newly uploaded videos stay reachable for their full retention period
+        context.Response.Cookies.Append(CookieName, sessionId.ToString("D"), new CookieOptions
+        {
+            HttpOnly = true,
+            SameSite = SameSiteMode.Lax,
+            Secure = context.Request.IsHttps || !environment.IsDevelopment(),
+            MaxAge = SessionLifetime,
+            Path = "/",
+            IsEssential = true,
+        });
 
         context.Items[SessionIdItemKey] = sessionId;
         return next(context);
