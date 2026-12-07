@@ -1,13 +1,10 @@
 using System.Globalization;
 
-using DinoSplicer.Api.Data;
 using DinoSplicer.Api.Middleware;
 
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
 
 using Testcontainers.PostgreSql;
 
@@ -67,9 +64,8 @@ public class VideoApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     {
         await _postgres.StartAsync();
 
-        using IServiceScope scope = Services.CreateScope();
-        AppDbContext db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        await db.Database.MigrateAsync();
+        // Trigger host startup so Program.cs applies EF Core migrations before tests run
+        _ = Services;
     }
 
     public new async Task DisposeAsync()

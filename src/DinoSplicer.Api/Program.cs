@@ -105,6 +105,15 @@ if (builder.Environment.IsDevelopment())
 
 WebApplication app = builder.Build();
 
+if (app.Configuration.GetValue("Database:MigrateOnStartup", true))
+{
+    await using AsyncServiceScope scope = app.Services.CreateAsyncScope();
+    app.Logger.LogInformation("Applying pending EF Core database migrations...");
+    AppDbContext dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    await dbContext.Database.MigrateAsync();
+    app.Logger.LogInformation("EF Core database migrations applied successfully.");
+}
+
 if (app.Environment.IsDevelopment())
 {
     app.UseCors("DevCors");
