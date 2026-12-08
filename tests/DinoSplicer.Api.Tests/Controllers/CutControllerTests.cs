@@ -191,6 +191,7 @@ public class CutControllerTests(VideoApiFactory factory) : IClassFixture<VideoAp
     {
         Video video = new()
         {
+            SessionId = VideoApiFactory.DefaultTestSessionId,
             OriginalFileName = "holiday.mp4",
             ContentType = "video/mp4",
             SizeBytes = SeededSizeBytes,

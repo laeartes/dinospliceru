@@ -42,8 +42,21 @@ function formatDuration(seconds: number): string {
   return `${mins}:${remainingSecs.toString().padStart(2, '0')}`
 }
 
+function formatTimeRemaining(expiresAt?: string | null): string | null {
+  if (!expiresAt) return null
+  const diffMs = Date.parse(expiresAt) - Date.now()
+  if (!Number.isFinite(diffMs) || diffMs <= 0) return 'expiring soon'
+  const totalMinutes = Math.floor(diffMs / 60_000)
+  const hours = Math.floor(totalMinutes / 60)
+  const minutes = totalMinutes % 60
+  if (hours >= 1) return `${hours}h left`
+  return `${Math.max(1, minutes)}m left`
+}
+
 interface VideoUploaderProps {
   config: VideoUploadConfig
+  savedVideos?: VideoResponse[]
+  onDeleteSavedVideo?: (videoId: string) => Promise<void>
   onFileSelect?: (file: File | null) => void
   onVideoReady?: (video: VideoResponse | null) => void
   onOpenSplicer?: () => void
@@ -58,6 +71,8 @@ interface VideoUploaderProps {
 
 function VideoUploader({
   config,
+  savedVideos = [],
+  onDeleteSavedVideo,
   onFileSelect,
   onVideoReady,
   onOpenSplicer,
@@ -72,11 +87,12 @@ function VideoUploader({
   const [isDragging, setIsDragging] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
+  const [deletingVideoId, setDeletingVideoId] = useState<string | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const confirmButtonRef = useRef<HTMLButtonElement>(null)
   const browseButtonRef = useRef<HTMLButtonElement>(null)
 
-  const { uploadState, startUpload, reset, retry } = useVideoUpload()
+  const { uploadState, startUpload, selectReadyVideo, reset, retry } = useVideoUpload()
   const { showError } = useToast()
 
   useEffect(() => {
@@ -207,6 +223,28 @@ function VideoUploader({
     setTimeout(() => {
       browseButtonRef.current?.focus()
     }, 0)
+  }
+
+  function handleSelectSavedVideo(video: VideoResponse) {
+    setError(null)
+    setSelectedFile(null)
+    onFileSelect?.(null)
+    selectReadyVideo(video)
+  }
+
+  async function handleDeleteSaved(video: VideoResponse) {
+    if (!onDeleteSavedVideo || deletingVideoId) return
+    setDeletingVideoId(video.id)
+    try {
+      await onDeleteSavedVideo(video.id)
+    } catch (err: unknown) {
+      showError({
+        error: err instanceof Error ? err.message : 'Failed to delete saved video',
+        code: 'DELETE_VIDEO_FAILED',
+      })
+    } finally {
+      setDeletingVideoId(null)
+    }
   }
 
   function handleKeyDown(e: KeyboardEvent<HTMLDivElement>) {
@@ -664,6 +702,71 @@ function VideoUploader({
               <span className="mr-1" aria-hidden="true">(；´Д｀)</span>
               {error}
             </p>
+          )}
+
+          {savedVideos.length > 0 && (
+            <section
+              aria-label="My saved videos"
+              className="mt-6 border-t border-dashed border-cyber-border pt-5 text-left"
+              data-testid="saved-videos-section"
+            >
+              <div className="mb-3 flex items-center justify-between font-mono text-xs text-slate-500">
+                <span className="flex items-center gap-1.5 font-semibold text-cyber-dark">
+                  <span className="text-cyber-pink" aria-hidden="true">♡</span>
+                  <span>My Saved Videos (48h)</span>
+                </span>
+                <span className="text-slate-400">
+                  {savedVideos.length} {savedVideos.length === 1 ? 'clip' : 'clips'} (｡•̀ᴗ-)✧
+                </span>
+              </div>
+              <ul className="space-y-2" data-testid="saved-videos-list">
+                {savedVideos.map((video) => {
+                  const timeLeft = formatTimeRemaining(video.expiresAt)
+                  const isReady = video.status === 'Ready'
+                  const isDeleting = deletingVideoId === video.id
+                  return (
+                    <li
+                      key={video.id}
+                      className="flex flex-wrap items-center justify-between gap-2 border border-cyber-border bg-slate-50/70 px-3 py-2 font-mono text-xs"
+                      data-testid={`saved-video-item-${video.id}`}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate font-semibold text-slate-800">{video.fileName}</p>
+                        <p className="text-[11px] text-slate-500">
+                          {formatFileSize(video.sizeBytes)}
+                          {video.durationSeconds !== null && ` · ${formatDuration(video.durationSeconds)}`}
+                          {video.resolution && ` · ${video.resolution.width}x${video.resolution.height}`}
+                          {timeLeft && ` · ${timeLeft}`}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={!isReady || isDeleting}
+                          onClick={() => handleSelectSavedVideo(video)}
+                          className="bg-cyber-cyan px-3 py-1 font-medium text-cyber-dark hover:bg-cyber-cyan-hover hover:text-white disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyber-cyan transition-colors cursor-pointer"
+                          data-testid={`resume-saved-video-${video.id}`}
+                        >
+                          {isReady ? 'Open ✦' : video.status}
+                        </button>
+                        {onDeleteSavedVideo && (
+                          <button
+                            type="button"
+                            disabled={isDeleting}
+                            onClick={() => void handleDeleteSaved(video)}
+                            aria-label={`Delete ${video.fileName}`}
+                            className="border border-cyber-border bg-white px-2 py-1 text-slate-500 hover:border-red-400 hover:text-red-600 disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyber-pink transition-colors cursor-pointer"
+                            data-testid={`delete-saved-video-${video.id}`}
+                          >
+                            ✕
+                          </button>
+                        )}
+                      </div>
+                    </li>
+                  )
+                })}
+              </ul>
+            </section>
           )}
         </>
       )}

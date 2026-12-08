@@ -20,7 +20,8 @@ public class CutJobsController(
     IContentTypeProvider contentTypeProvider,
     IFileSystem fileSystem,
     IOptions<VideoUploadOptions> uploadOptions,
-    IWebHostEnvironment environment
+    IWebHostEnvironment environment,
+    ISessionContext sessionContext
 ) : ApiControllerBase
 {
     private readonly VideoUploadOptions _options = uploadOptions.Value;
@@ -28,9 +29,15 @@ public class CutJobsController(
     [HttpGet("{id:guid}")]
     public async Task<ActionResult<CutJobResponse>> GetById(Guid id, CancellationToken cancellationToken)
     {
+        DateTime now = DateTime.UtcNow;
+        Guid sessionId = sessionContext.SessionId;
+
         CutJob job = await db.CutJobs
             .AsNoTracking()
-            .FirstOrDefaultAsync(j => j.Id == id, cancellationToken)
+            .FirstOrDefaultAsync(
+                j => j.Id == id && j.SourceVideo != null && j.SourceVideo.SessionId == sessionId && j.SourceVideo.ExpiresAt > now,
+                cancellationToken
+            )
             ?? throw CreateCutJobNotFoundException(id);
 
         int? progressPercent = job.Status switch
@@ -47,9 +54,15 @@ public class CutJobsController(
     [HttpGet("{id:guid}/download")]
     public async Task<IActionResult> Download(Guid id, CancellationToken cancellationToken)
     {
+        DateTime now = DateTime.UtcNow;
+        Guid sessionId = sessionContext.SessionId;
+
         CutJob job = await db.CutJobs
             .AsNoTracking()
-            .FirstOrDefaultAsync(j => j.Id == id, cancellationToken)
+            .FirstOrDefaultAsync(
+                j => j.Id == id && j.SourceVideo != null && j.SourceVideo.SessionId == sessionId && j.SourceVideo.ExpiresAt > now,
+                cancellationToken
+            )
             ?? throw CreateCutJobNotFoundException(id);
 
         if (job.Status != CutJobStatus.Ready)
@@ -83,7 +96,14 @@ public class CutJobsController(
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
     {
-        CutJob job = await db.CutJobs.FindAsync([id], cancellationToken)
+        DateTime now = DateTime.UtcNow;
+        Guid sessionId = sessionContext.SessionId;
+
+        CutJob job = await db.CutJobs
+            .FirstOrDefaultAsync(
+                j => j.Id == id && j.SourceVideo != null && j.SourceVideo.SessionId == sessionId && j.SourceVideo.ExpiresAt > now,
+                cancellationToken
+            )
             ?? throw CreateCutJobNotFoundException(id);
 
         if (job.Status == CutJobStatus.Processing)

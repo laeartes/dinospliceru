@@ -1,5 +1,6 @@
 using DinoSplicer.Api.Data;
 using DinoSplicer.Api.Exceptions;
+using DinoSplicer.Api.Middleware;
 using DinoSplicer.Api.Models;
 using DinoSplicer.Api.Services;
 
@@ -88,6 +89,9 @@ builder.Services.AddControllers().ConfigureApiBehaviorOptions(options =>
     options.SuppressMapClientErrors = true;
 });
 
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<ISessionContext, HttpContextSessionContext>();
+
 builder.Services.AddExceptionHandler<DomainExceptionHandler>();
 
 // Local development CORS policy (Vite frontend)
@@ -130,6 +134,7 @@ app.UseStatusCodePages(async statusCodeContext =>
 });
 
 app.UseHttpsRedirection();
+app.UseMiddleware<SessionCookieMiddleware>();
 app.UseAuthorization();
 app.MapControllers();
 

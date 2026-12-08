@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef, type FormEvent } from 'react'
-import type { VideoResponse } from '../api/videoApi'
+import { type VideoResponse, getVideoStreamUrl } from '../api/videoApi'
 import { type CutMode, getCutDownloadUrl } from '../api/cutApi'
 import { useCutJob } from '../hooks/useCutJob'
 import { useToast } from '../hooks/useToast'
@@ -47,6 +47,11 @@ export default function CutPanel({ video, localFile = null, onBack, onCuttingCha
       URL.revokeObjectURL(previewUrl)
     }
   }, [previewUrl])
+
+  const videoSrc = previewUrl ?? getVideoStreamUrl(video.id)
+  // Remember which source failed so picking another video shows its preview again
+  const [failedPreviewSrc, setFailedPreviewSrc] = useState<string | null>(null)
+  const previewFailed = failedPreviewSrc === videoSrc
 
   useEffect(() => {
     if (cutState.status === 'error' || cutState.status === 'failed') {
@@ -160,13 +165,24 @@ export default function CutPanel({ video, localFile = null, onBack, onCuttingCha
       {/* IDLE: Cut Range & Mode Form */}
       {cutState.status === 'idle' && (
         <form onSubmit={handleSubmit} className="flex flex-col items-center gap-5" data-testid="cut-form">
-          {/* Optional Local Video Preview */}
-          {previewUrl && (
+          {/* Video Preview (local blob for fresh uploads, session stream for resumed videos) */}
+          {videoSrc && previewFailed && (
+            <p
+              role="status"
+              className="w-full max-w-md border border-cyber-border bg-slate-50 p-3 font-mono text-xs text-slate-600"
+              data-testid="cut-video-preview-unavailable"
+            >
+              Your browser can&apos;t preview this video format. You can still type the start and end times below.
+            </p>
+          )}
+
+          {videoSrc && !previewFailed && (
             <div className="w-full max-w-md border border-cyber-border bg-slate-50 p-3">
               <video
                 ref={videoRef}
-                src={previewUrl}
+                src={videoSrc}
                 controls
+                onError={() => setFailedPreviewSrc(videoSrc)}
                 className="w-full max-h-56 bg-black"
                 data-testid="cut-video-preview"
               />

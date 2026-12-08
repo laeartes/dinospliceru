@@ -1,10 +1,11 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { uploadVideo, getVideoStatus, type VideoResponse } from '../../src/api/videoApi'
+import { uploadVideo, getVideoStatus, listVideos, deleteVideo, type VideoResponse } from '../../src/api/videoApi'
 
 class MockXMLHttpRequest {
   static instances: MockXMLHttpRequest[] = []
   url = ''
   method = ''
+  withCredentials = false
   status = 200
   responseText = ''
   upload = {
@@ -103,6 +104,7 @@ describe('videoApi', () => {
       expect(xhr).toBeDefined()
       expect(xhr.method).toBe('POST')
       expect(xhr.url).toMatch(/\/api\/videos$/)
+      expect(xhr.withCredentials).toBe(true)
 
       // Simulate progress events
       xhr.simulateProgress(25, 100)
@@ -199,6 +201,7 @@ describe('videoApi', () => {
       const result = await getVideoStatus('11111111-2222-3333-4444-555555555555')
       expect(result).toEqual(mockResponse)
       expect(fetchMock.mock.calls[0][0]).toMatch(/\/api\/videos\/11111111-2222-3333-4444-555555555555$/)
+      expect(fetchMock.mock.calls[0][1]).toMatchObject({ credentials: 'include' })
     })
 
     it('throws error with problem detail when video is not found (404)', async () => {
@@ -213,6 +216,45 @@ describe('videoApi', () => {
         message: 'No video with id found',
         code: 'VIDEO_NOT_FOUND',
       })
+    })
+  })
+
+  describe('listVideos and deleteVideo', () => {
+    it('lists caller session videos with credentials included', async () => {
+      const saved: VideoResponse[] = [
+        {
+          id: 'vid-saved-1',
+          fileName: 'saved.mp4',
+          contentType: 'video/mp4',
+          sizeBytes: 2048,
+          durationSeconds: 30,
+          resolution: { width: 1280, height: 720 },
+          codec: 'h264',
+          status: 'Ready',
+          createdAt: '2026-12-02T10:00:00Z',
+          expiresAt: '2026-12-04T10:00:00Z',
+        },
+      ]
+      const fetchMock = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve(saved),
+      })
+      vi.stubGlobal('fetch', fetchMock)
+
+      const result = await listVideos()
+      expect(result).toEqual(saved)
+      expect(fetchMock.mock.calls[0][0]).toMatch(/\/api\/videos$/)
+      expect(fetchMock.mock.calls[0][1]).toMatchObject({ credentials: 'include' })
+    })
+
+    it('deletes a video with credentials included', async () => {
+      const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 204 })
+      vi.stubGlobal('fetch', fetchMock)
+
+      await expect(deleteVideo('vid-saved-1')).resolves.toBeUndefined()
+      expect(fetchMock.mock.calls[0][0]).toMatch(/\/api\/videos\/vid-saved-1$/)
+      expect(fetchMock.mock.calls[0][1]).toMatchObject({ method: 'DELETE', credentials: 'include' })
     })
   })
 })

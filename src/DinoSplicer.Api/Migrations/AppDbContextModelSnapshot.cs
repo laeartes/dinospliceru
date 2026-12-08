@@ -326,6 +326,12 @@ namespace DinoSplicer.Api.Migrations
                         .HasColumnType("double precision")
                         .HasColumnName("duration_seconds");
 
+                    b.Property<DateTime>("ExpiresAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at")
+                        .HasDefaultValueSql("now() + interval '48 hours'");
+
                     b.Property<string>("FileName")
                         .IsRequired()
                         .HasMaxLength(255)
@@ -337,6 +343,10 @@ namespace DinoSplicer.Api.Migrations
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)")
                         .HasColumnName("original_file_name");
+
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("session_id");
 
                     b.Property<long>("SizeBytes")
                         .HasColumnType("bigint")
@@ -364,6 +374,9 @@ namespace DinoSplicer.Api.Migrations
 
                     b.HasIndex("Status")
                         .HasDatabaseName("ix_videos_status");
+
+                    b.HasIndex("SessionId", "ExpiresAt")
+                        .HasDatabaseName("ix_videos_session_id_expires_at");
 
                     b.ToTable("videos", (string)null);
                 });

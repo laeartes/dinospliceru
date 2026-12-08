@@ -104,6 +104,7 @@ export async function createSpliceJob(
 
   const response = await fetch(url, {
     method: 'POST',
+    credentials: 'include',
     headers: {
       'Content-Type': 'application/json',
     },
@@ -128,6 +129,7 @@ export async function getSpliceJob(jobId: string, signal?: AbortSignal): Promise
 
   const response = await fetch(url, {
     method: 'GET',
+    credentials: 'include',
     signal,
   })
 
@@ -160,6 +162,7 @@ export function downloadSpliceOutput(
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest()
     xhr.open('GET', getSpliceOutputDownloadUrl(outputId))
+    xhr.withCredentials = true
     // Let the browser own the response buffer instead of piling every chunk into the JS heap
     xhr.responseType = 'blob'
 

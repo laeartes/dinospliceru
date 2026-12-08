@@ -66,6 +66,7 @@ export async function startCut(
 
   const response = await fetch(url, {
     method: 'POST',
+    credentials: 'include',
     headers: {
       'Content-Type': 'application/json',
     },
@@ -91,6 +92,7 @@ export async function getCutJob(jobId: string, signal?: AbortSignal): Promise<Cu
 
   const response = await fetch(url, {
     method: 'GET',
+    credentials: 'include',
     signal,
   })
 
@@ -115,6 +117,7 @@ export async function deleteCutJob(jobId: string, signal?: AbortSignal): Promise
 
   const response = await fetch(url, {
     method: 'DELETE',
+    credentials: 'include',
     signal,
   })
 

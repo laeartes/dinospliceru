@@ -116,6 +116,37 @@ describe('CutPanel', () => {
       expect(createObjectURLSpy).toHaveBeenCalledWith(localFile)
       expect(revokeObjectURLSpy).toHaveBeenCalledWith('blob:mock-video')
     })
+
+    it('falls back to the session video stream URL when localFile is not provided', () => {
+      render(<CutPanel video={mockReadyVideo} />)
+
+      const videoEl = screen.getByTestId('cut-video-preview') as HTMLVideoElement
+      expect(videoEl).toHaveAttribute('src', expect.stringMatching(/\/api\/videos\/vid-cut-123\/stream$/))
+    })
+
+    it('shows a fallback message instead of the player when the browser cannot play the video', () => {
+      render(<CutPanel video={mockReadyVideo} />)
+
+      fireEvent.error(screen.getByTestId('cut-video-preview'))
+
+      expect(screen.queryByTestId('cut-video-preview')).not.toBeInTheDocument()
+      expect(screen.queryByTestId('set-start-from-video-btn')).not.toBeInTheDocument()
+      expect(screen.getByTestId('cut-video-preview-unavailable')).toHaveTextContent("can't preview this video format")
+      expect(screen.getByTestId('cut-start-input')).toBeInTheDocument()
+    })
+
+    it('shows the player again when a different video is opened after a preview error', () => {
+      const { rerender } = render(<CutPanel video={mockReadyVideo} />)
+
+      fireEvent.error(screen.getByTestId('cut-video-preview'))
+      rerender(<CutPanel video={{ ...mockReadyVideo, id: 'vid-cut-456' }} />)
+
+      expect(screen.getByTestId('cut-video-preview')).toHaveAttribute(
+        'src',
+        expect.stringMatching(/\/api\/videos\/vid-cut-456\/stream$/)
+      )
+      expect(screen.queryByTestId('cut-video-preview-unavailable')).not.toBeInTheDocument()
+    })
   })
 
   describe('submitting cut request', () => {

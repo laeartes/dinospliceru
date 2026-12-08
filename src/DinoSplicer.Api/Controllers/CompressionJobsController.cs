@@ -20,7 +20,8 @@ public class CompressionJobsController(
     IContentTypeProvider contentTypeProvider,
     IFileSystem fileSystem,
     IOptions<VideoUploadOptions> uploadOptions,
-    IWebHostEnvironment environment
+    IWebHostEnvironment environment,
+    ISessionContext sessionContext
 ) : ApiControllerBase
 {
     private readonly VideoUploadOptions _options = uploadOptions.Value;
@@ -28,9 +29,15 @@ public class CompressionJobsController(
     [HttpGet("{id:guid}")]
     public async Task<ActionResult<CompressionJobResponse>> GetById(Guid id, CancellationToken cancellationToken)
     {
+        DateTime now = DateTime.UtcNow;
+        Guid sessionId = sessionContext.SessionId;
+
         CompressionJob job = await db.CompressionJobs
             .AsNoTracking()
-            .FirstOrDefaultAsync(j => j.Id == id, cancellationToken)
+            .FirstOrDefaultAsync(
+                j => j.Id == id && j.SourceVideo != null && j.SourceVideo.SessionId == sessionId && j.SourceVideo.ExpiresAt > now,
+                cancellationToken
+            )
             ?? throw CreateCompressionJobNotFoundException(id);
 
         int? progressPercent = job.Status switch
@@ -47,9 +54,15 @@ public class CompressionJobsController(
     [HttpGet("{id:guid}/download")]
     public async Task<IActionResult> Download(Guid id, CancellationToken cancellationToken)
     {
+        DateTime now = DateTime.UtcNow;
+        Guid sessionId = sessionContext.SessionId;
+
         CompressionJob job = await db.CompressionJobs
             .AsNoTracking()
-            .FirstOrDefaultAsync(j => j.Id == id, cancellationToken)
+            .FirstOrDefaultAsync(
+                j => j.Id == id && j.SourceVideo != null && j.SourceVideo.SessionId == sessionId && j.SourceVideo.ExpiresAt > now,
+                cancellationToken
+            )
             ?? throw CreateCompressionJobNotFoundException(id);
 
         if (job.Status != CompressionJobStatus.Ready)
@@ -84,7 +97,14 @@ public class CompressionJobsController(
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
     {
-        CompressionJob job = await db.CompressionJobs.FindAsync([id], cancellationToken)
+        DateTime now = DateTime.UtcNow;
+        Guid sessionId = sessionContext.SessionId;
+
+        CompressionJob job = await db.CompressionJobs
+            .FirstOrDefaultAsync(
+                j => j.Id == id && j.SourceVideo != null && j.SourceVideo.SessionId == sessionId && j.SourceVideo.ExpiresAt > now,
+                cancellationToken
+            )
             ?? throw CreateCompressionJobNotFoundException(id);
 
         // FFmpeg is still writing the output file while the job is Processing

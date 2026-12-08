@@ -204,6 +204,58 @@ public class VideoControllerTests(VideoApiFactory factory) : IClassFixture<Video
     }
 
     [Fact]
+    public async Task Stream_RangeRequest_Returns206WithRequestedBytes()
+    {
+        Video video = await SeedVideoAsync(VideoStatus.Ready);
+        HttpClient client = factory.CreateClient();
+        using HttpRequestMessage request = new(HttpMethod.Get, StreamUrl(video.Id));
+        request.Headers.Range = new RangeHeaderValue(2, 5);
+
+        HttpResponseMessage response = await client.SendAsync(request);
+
+        response.StatusCode.Should().Be(HttpStatusCode.PartialContent);
+        response.Content.Headers.ContentType?.MediaType.Should().Be("video/mp4");
+        response.Content.Headers.ContentRange.Should().BeEquivalentTo(new ContentRangeHeaderValue(2, 5, SeededFileSizeBytes));
+        response.Content.Headers.ContentLength.Should().Be(4);
+    }
+
+    [Theory]
+    [InlineData(VideoStatus.Uploaded)]
+    [InlineData(VideoStatus.Processing)]
+    [InlineData(VideoStatus.Failed)]
+    public async Task Stream_VideoNotReady_Returns409(VideoStatus status)
+    {
+        Video video = await SeedVideoAsync(status);
+        HttpClient client = factory.CreateClient();
+
+        HttpResponseMessage response = await client.GetAsync(StreamUrl(video.Id));
+
+        await response.ShouldBeApiErrorAsync(HttpStatusCode.Conflict, ApiErrorCodes.VideoNotReady);
+    }
+
+    [Fact]
+    public async Task Stream_FileMissingFromDisk_Returns404()
+    {
+        Video video = await SeedVideoAsync(VideoStatus.Ready, createFile: false);
+        HttpClient client = factory.CreateClient();
+
+        HttpResponseMessage response = await client.GetAsync(StreamUrl(video.Id));
+
+        await response.ShouldBeApiErrorAsync(HttpStatusCode.NotFound, ApiErrorCodes.VideoNotFound);
+    }
+
+    [Fact]
+    public async Task Stream_ExpiredVideo_Returns404()
+    {
+        Video video = await SeedVideoAsync(VideoStatus.Ready, expiresAt: DateTime.UtcNow.AddMinutes(-1));
+        HttpClient client = factory.CreateClient();
+
+        HttpResponseMessage response = await client.GetAsync(StreamUrl(video.Id));
+
+        await response.ShouldBeApiErrorAsync(HttpStatusCode.NotFound, ApiErrorCodes.VideoNotFound);
+    }
+
+    [Fact]
     public async Task Delete_ExistingId_Returns204AndRemovesRowAndFile()
     {
         Video video = await SeedVideoAsync();
@@ -478,22 +530,35 @@ public class VideoControllerTests(VideoApiFactory factory) : IClassFixture<Video
         return $"/api/videos/{id}";
     }
 
+    private static string StreamUrl(Guid id)
+    {
+        return $"/api/videos/{id}/stream";
+    }
+
     private string GetFilePath(Video video)
     {
         return Path.Combine(factory.StorageDirectory, video.FileName);
     }
 
     // Inserts the row directly instead of going through POST, so these tests don't depend on upload
-    private async Task<Video> SeedVideoAsync(VideoStatus status = VideoStatus.Uploaded, bool createFile = true)
+    private async Task<Video> SeedVideoAsync(
+        VideoStatus status = VideoStatus.Uploaded,
+        bool createFile = true,
+        DateTime? expiresAt = null)
     {
         Video video = new()
         {
+            SessionId = VideoApiFactory.DefaultTestSessionId,
             OriginalFileName = "holiday.mp4",
             ContentType = "video/mp4",
             SizeBytes = SeededFileSizeBytes,
             DurationSeconds = 12.5,
             Status = status,
         };
+        if (expiresAt is not null)
+        {
+            video.ExpiresAt = expiresAt.Value;
+        }
         video.FileName = $"{video.Id}.mp4";
 
         if (createFile)

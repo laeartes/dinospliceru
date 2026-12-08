@@ -36,6 +36,7 @@ public class CompressionControllerTests(VideoApiFactory factory) : IClassFixture
                 }
             }));
         using HttpClient client = workerlessFactory.CreateClient();
+        client.DefaultRequestHeaders.Add("Cookie", $"dino_session_id={VideoApiFactory.DefaultTestSessionId:D}");
 
         HttpResponseMessage response = await client.PostAsJsonAsync(
             CompressUrl(video.Id),
@@ -190,6 +191,7 @@ public class CompressionControllerTests(VideoApiFactory factory) : IClassFixture
     {
         Video video = new()
         {
+            SessionId = VideoApiFactory.DefaultTestSessionId,
             OriginalFileName = "holiday.mp4",
             ContentType = "video/mp4",
             SizeBytes = 10_485_760,

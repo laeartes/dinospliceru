@@ -15,7 +15,8 @@ public class SpliceJobsController(
     AppDbContext db,
     IOptions<VideoUploadOptions> uploadOptions,
     IWebHostEnvironment environment,
-    IFileSystem fileSystem
+    IFileSystem fileSystem,
+    ISessionContext sessionContext
 ) : ApiControllerBase
 {
     private readonly VideoUploadOptions _options = uploadOptions.Value;
@@ -32,8 +33,15 @@ public class SpliceJobsController(
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
     {
+        DateTime now = DateTime.UtcNow;
+        Guid sessionId = sessionContext.SessionId;
+
         // Outputs are not loaded: the database cascade removes their rows, the folder delete their files
-        SpliceJob job = await db.SpliceJobs.FindAsync([id], cancellationToken)
+        SpliceJob job = await db.SpliceJobs
+            .FirstOrDefaultAsync(
+                j => j.Id == id && j.SourceVideo != null && j.SourceVideo.SessionId == sessionId && j.SourceVideo.ExpiresAt > now,
+                cancellationToken
+            )
             ?? throw CreateSpliceJobNotFoundException(id);
 
         // FFmpeg is still writing the segment files while the job is Processing
@@ -59,9 +67,15 @@ public class SpliceJobsController(
 
     private Task<SpliceJob?> FindWithOutputsAsync(Guid id, CancellationToken cancellationToken)
     {
+        DateTime now = DateTime.UtcNow;
+        Guid sessionId = sessionContext.SessionId;
+
         return db.SpliceJobs
             .Include(j => j.Outputs)
-            .FirstOrDefaultAsync(j => j.Id == id, cancellationToken);
+            .FirstOrDefaultAsync(
+                j => j.Id == id && j.SourceVideo != null && j.SourceVideo.SessionId == sessionId && j.SourceVideo.ExpiresAt > now,
+                cancellationToken
+            );
     }
 
     private static ResourceNotFoundException CreateSpliceJobNotFoundException(Guid id)

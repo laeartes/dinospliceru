@@ -25,6 +25,7 @@ interface VideoResponse {
   codec: string | null
   status: VideoStatus
   createdAt: string
+  expiresAt?: string | null
 }
 
 function isVideoUploadResponse(value: unknown): value is VideoUploadResponse {
@@ -91,6 +92,7 @@ function uploadVideo(file: File, options?: UploadVideoOptions): Promise<VideoUpl
     }
 
     xhr.open('POST', url)
+    xhr.withCredentials = true
 
     xhr.onload = () => {
       if (xhr.status >= 200 && xhr.status < 300) {
@@ -131,7 +133,10 @@ function uploadVideo(file: File, options?: UploadVideoOptions): Promise<VideoUpl
 }
 
 async function getVideoStatus(id: string, signal?: AbortSignal): Promise<VideoResponse> {
-  const response = await fetch(apiUrl(`/api/videos/${encodeURIComponent(id)}`), { signal })
+  const response = await fetch(apiUrl(`/api/videos/${encodeURIComponent(id)}`), {
+    credentials: 'include',
+    signal,
+  })
   if (!response.ok) {
     throw await readErrorResponse(response, `Failed to fetch video status: HTTP ${response.status}`)
   }
@@ -144,5 +149,40 @@ async function getVideoStatus(id: string, signal?: AbortSignal): Promise<VideoRe
   return data
 }
 
-export { uploadVideo, getVideoStatus }
+/** Fetches the current session's non-expired uploaded videos. */
+async function listVideos(signal?: AbortSignal): Promise<VideoResponse[]> {
+  const response = await fetch(apiUrl('/api/videos'), {
+    credentials: 'include',
+    signal,
+  })
+  if (!response.ok) {
+    throw await readErrorResponse(response, `Failed to load saved videos: HTTP ${response.status}`)
+  }
+
+  const data: unknown = await response.json()
+  if (!Array.isArray(data) || !data.every(isVideoResponse)) {
+    throw new ApiError('Failed to load saved videos: unexpected response shape', ClientErrorCodes.UnexpectedResponse)
+  }
+
+  return data
+}
+
+/** Deletes a saved video belonging to the current session. */
+async function deleteVideo(id: string, signal?: AbortSignal): Promise<void> {
+  const response = await fetch(apiUrl(`/api/videos/${encodeURIComponent(id)}`), {
+    method: 'DELETE',
+    credentials: 'include',
+    signal,
+  })
+  if (!response.ok) {
+    throw await readErrorResponse(response, `Failed to delete video: HTTP ${response.status}`)
+  }
+}
+
+/** Returns the session-scoped stream URL for previewing a saved video. */
+function getVideoStreamUrl(id: string): string {
+  return apiUrl(`/api/videos/${encodeURIComponent(id)}/stream`)
+}
+
+export { uploadVideo, getVideoStatus, listVideos, deleteVideo, getVideoStreamUrl }
 export type { VideoUploadResponse, VideoResponse, VideoStatus, Resolution, UploadVideoOptions }
