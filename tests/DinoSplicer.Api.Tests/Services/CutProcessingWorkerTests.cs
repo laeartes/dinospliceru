@@ -277,32 +277,6 @@ public class CutProcessingWorkerTests(VideoApiFactory factory) : IClassFixture<V
         File.Exists(Path.Combine(factory.StorageDirectory, processed.OutputStoragePath!)).Should().BeTrue();
     }
 
-    [Theory]
-    [InlineData(CutJobStatus.Pending)]
-    [InlineData(CutJobStatus.Processing)]
-    public async Task RecoverPendingJobsAsync_UnfinishedJob_RequeuesIt(CutJobStatus status)
-    {
-        CutJob job = await SeedJobWithoutFileAsync(status);
-        BackgroundJobQueue<CutJob> queue = new();
-
-        await CreateWorker(queue).RecoverPendingJobsAsync(CancellationToken.None);
-
-        (await ReadQueuedIdsAsync(queue)).Should().Contain(job.Id);
-    }
-
-    [Theory]
-    [InlineData(CutJobStatus.Ready)]
-    [InlineData(CutJobStatus.Failed)]
-    public async Task RecoverPendingJobsAsync_FinishedJob_IsNotRequeued(CutJobStatus status)
-    {
-        CutJob job = await SeedJobWithoutFileAsync(status);
-        BackgroundJobQueue<CutJob> queue = new();
-
-        await CreateWorker(queue).RecoverPendingJobsAsync(CancellationToken.None);
-
-        (await ReadQueuedIdsAsync(queue)).Should().NotContain(job.Id);
-    }
-
     private CutProcessingWorker CreateWorker(
         IBackgroundJobQueue<CutJob>? queue = null,
         IVideoCutter? cutter = null,
@@ -323,27 +297,6 @@ public class CutProcessingWorkerTests(VideoApiFactory factory) : IClassFixture<V
             scopeFactory,
             NullLogger<CutProcessingWorker>.Instance
         );
-    }
-
-    // A fresh queue holds only what recovery added. Jobs left unfinished by earlier tests in this class are
-    // included too, so read everything until the queue stays empty for a moment
-    private static async Task<List<Guid>> ReadQueuedIdsAsync(BackgroundJobQueue<CutJob> queue)
-    {
-        List<Guid> ids = [];
-        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(1));
-        try
-        {
-            await foreach (Guid id in queue.DequeueAllAsync(timeout.Token))
-            {
-                ids.Add(id);
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            // Nothing more in the queue
-        }
-
-        return ids;
     }
 
     private string OutputDirectory(Guid jobId)

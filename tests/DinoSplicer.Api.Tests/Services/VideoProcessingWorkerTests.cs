@@ -56,22 +56,6 @@ public class VideoProcessingWorkerTests(VideoApiFactory factory) : IClassFixture
         return new VideoProcessingWorker(queue, scopeFactory, logger, accessCoordinator ?? new VideoAccessCoordinator());
     }
 
-    private static async Task<List<Guid>> DrainQueueUntilAsync(IBackgroundJobQueue<Video> queue, Guid expectedId)
-    {
-        using CancellationTokenSource cts = new(TimeSpan.FromSeconds(5));
-        List<Guid> dequeuedIds = [];
-        await foreach (Guid id in queue.DequeueAllAsync(cts.Token))
-        {
-            dequeuedIds.Add(id);
-            if (id == expectedId)
-            {
-                break;
-            }
-        }
-
-        return dequeuedIds;
-    }
-
     private static async Task<List<Guid>> DequeueAsync(IBackgroundJobQueue<Video> queue, int count)
     {
         using CancellationTokenSource cts = new(TimeSpan.FromSeconds(5));
@@ -86,105 +70,6 @@ public class VideoProcessingWorkerTests(VideoApiFactory factory) : IClassFixture
         }
 
         return ids;
-    }
-
-    [Theory]
-    [InlineData(VideoStatus.Uploaded)]
-    [InlineData(VideoStatus.Processing)]
-    public async Task RecoverPendingVideosAsync_UnfinishedVideo_RequeuesVideoId(VideoStatus status)
-    {
-        Video video = await SeedVideoAsync(status);
-        BackgroundJobQueue<Video> queue = new();
-        VideoProcessingWorker worker = CreateWorker(queue);
-
-        await worker.RecoverPendingVideosAsync(CancellationToken.None);
-
-        List<Guid> dequeuedIds = await DrainQueueUntilAsync(queue, video.Id);
-        dequeuedIds.Should().Contain(video.Id);
-    }
-
-    [Theory]
-    [InlineData(VideoStatus.Ready)]
-    [InlineData(VideoStatus.Failed)]
-    public async Task RecoverPendingVideosAsync_FinishedVideo_IsNotRequeued(VideoStatus status)
-    {
-        Video video = await SeedVideoAsync(status);
-        BackgroundJobQueue<Video> queue = new();
-        VideoProcessingWorker worker = CreateWorker(queue);
-
-        await worker.RecoverPendingVideosAsync(CancellationToken.None);
-
-        using CancellationTokenSource cts = new(TimeSpan.FromMilliseconds(500));
-        List<Guid> dequeuedIds = [];
-        Func<Task> drain = async () =>
-        {
-            await foreach (Guid id in queue.DequeueAllAsync(cts.Token))
-            {
-                dequeuedIds.Add(id);
-            }
-        };
-
-        await drain.Should().ThrowAsync<OperationCanceledException>();
-        dequeuedIds.Should().NotContain(video.Id);
-    }
-
-    [Fact]
-    public async Task RecoverPendingAsync_MixedStatuses_EnqueuesOnlyMatchingPendingVideosInOrder()
-    {
-        DateTime baseTime = DateTime.UtcNow;
-        Video olderPending = await SeedVideoAsync(VideoStatus.Processing, baseTime.AddMinutes(-2));
-        Video newerPending = await SeedVideoAsync(VideoStatus.Uploaded, baseTime.AddMinutes(-1));
-        Video readyVideo = await SeedVideoAsync(VideoStatus.Ready, baseTime);
-        Video failedVideo = await SeedVideoAsync(VideoStatus.Failed, baseTime);
-
-        BackgroundJobQueue<Video> queue = new();
-        IServiceScopeFactory scopeFactory = factory.Services.GetRequiredService<IServiceScopeFactory>();
-
-        int count = await queue.RecoverPendingAsync(
-            scopeFactory,
-            NullLogger.Instance,
-            jobDescription: "video(s)",
-            isPending: v => v.Status == VideoStatus.Uploaded || v.Status == VideoStatus.Processing,
-            orderBy: v => v.CreatedAt,
-            idSelector: v => v.Id,
-            cancellationToken: CancellationToken.None
-        );
-
-        count.Should().BeGreaterThanOrEqualTo(2);
-        List<Guid> enqueuedIds = await DequeueAsync(queue, count);
-        enqueuedIds.Should().ContainInOrder(olderPending.Id, newerPending.Id);
-        enqueuedIds.Should().NotContain([readyVideo.Id, failedVideo.Id]);
-    }
-
-    [Fact]
-    public async Task RecoverPendingAsync_CancellationRequested_ReturnsZeroWithoutEnqueuing()
-    {
-        await SeedVideoAsync(VideoStatus.Uploaded);
-        BackgroundJobQueue<Video> queue = new();
-        IServiceScopeFactory scopeFactory = factory.Services.GetRequiredService<IServiceScopeFactory>();
-        using CancellationTokenSource cts = new();
-        await cts.CancelAsync();
-
-        int count = await queue.RecoverPendingAsync(
-            scopeFactory,
-            NullLogger.Instance,
-            jobDescription: "video(s)",
-            isPending: v => v.Status == VideoStatus.Uploaded || v.Status == VideoStatus.Processing,
-            orderBy: v => v.CreatedAt,
-            idSelector: v => v.Id,
-            cancellationToken: cts.Token
-        );
-
-        count.Should().Be(0);
-        using CancellationTokenSource drainCts = new(TimeSpan.FromMilliseconds(100));
-        Func<Task> drain = async () =>
-        {
-            await foreach (Guid _ in queue.DequeueAllAsync(drainCts.Token))
-            {
-            }
-        };
-
-        await drain.Should().ThrowAsync<OperationCanceledException>();
     }
 
     [Theory]

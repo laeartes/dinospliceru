@@ -331,32 +331,6 @@ public class CompressionProcessingWorkerTests(VideoApiFactory factory) : IClassF
         File.Exists(Path.Combine(factory.StorageDirectory, processed.OutputStoragePath!)).Should().BeTrue();
     }
 
-    [Theory]
-    [InlineData(CompressionJobStatus.Pending)]
-    [InlineData(CompressionJobStatus.Processing)]
-    public async Task RecoverPendingJobsAsync_UnfinishedJob_RequeuesIt(CompressionJobStatus status)
-    {
-        CompressionJob job = await SeedJobWithoutFileAsync(status);
-        BackgroundJobQueue<CompressionJob> queue = new();
-
-        await CreateWorker(queue).RecoverPendingJobsAsync(CancellationToken.None);
-
-        (await ReadQueuedIdsAsync(queue)).Should().Contain(job.Id);
-    }
-
-    [Theory]
-    [InlineData(CompressionJobStatus.Ready)]
-    [InlineData(CompressionJobStatus.Failed)]
-    public async Task RecoverPendingJobsAsync_FinishedJob_IsNotRequeued(CompressionJobStatus status)
-    {
-        CompressionJob job = await SeedJobWithoutFileAsync(status);
-        BackgroundJobQueue<CompressionJob> queue = new();
-
-        await CreateWorker(queue).RecoverPendingJobsAsync(CancellationToken.None);
-
-        (await ReadQueuedIdsAsync(queue)).Should().NotContain(job.Id);
-    }
-
     private CompressionProcessingWorker CreateWorker(
         IBackgroundJobQueue<CompressionJob>? queue = null,
         IVideoCompressor? compressor = null,
@@ -377,27 +351,6 @@ public class CompressionProcessingWorkerTests(VideoApiFactory factory) : IClassF
             scopeFactory,
             NullLogger<CompressionProcessingWorker>.Instance
         );
-    }
-
-    // A fresh queue holds only what recovery added. Jobs left unfinished by earlier tests in this class are
-    // included too, so read everything until the queue stays empty for a moment
-    private static async Task<List<Guid>> ReadQueuedIdsAsync(BackgroundJobQueue<CompressionJob> queue)
-    {
-        List<Guid> ids = [];
-        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(1));
-        try
-        {
-            await foreach (Guid id in queue.DequeueAllAsync(timeout.Token))
-            {
-                ids.Add(id);
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            // Nothing more in the queue
-        }
-
-        return ids;
     }
 
     private string OutputDirectory(Guid jobId)

@@ -23,8 +23,6 @@ public class CompressionProcessingWorker(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        await RecoverPendingJobsAsync(stoppingToken);
-
         await foreach (Guid jobId in queue.DequeueAllAsync(stoppingToken))
         {
             try
@@ -40,19 +38,6 @@ public class CompressionProcessingWorker(
                 logger.LogError(ex, "Unexpected error while processing compression job {JobId}", jobId);
             }
         }
-    }
-
-    public Task<int> RecoverPendingJobsAsync(CancellationToken cancellationToken)
-    {
-        return queue.RecoverPendingAsync(
-            scopeFactory,
-            logger,
-            jobDescription: "compression job(s)",
-            isPending: j => j.Status == CompressionJobStatus.Pending || j.Status == CompressionJobStatus.Processing,
-            orderBy: j => j.CreatedAt,
-            idSelector: j => j.Id,
-            cancellationToken: cancellationToken
-        );
     }
 
     public async Task ProcessAsync(Guid jobId, CancellationToken cancellationToken)
@@ -159,7 +144,7 @@ public class CompressionProcessingWorker(
 
         progressTracker.Remove(job.Id);
 
-        // If this save fails the job stays Processing and RecoverPendingJobsAsync re-queues it on the next startup
+        // If this save fails the job stays Processing and StartupJobRecoveryService marks it Failed on the next startup
         await db.SaveChangesAsync(CancellationToken.None);
     }
 

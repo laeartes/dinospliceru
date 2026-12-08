@@ -16,8 +16,6 @@ public class VideoProcessingWorker(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        await RecoverPendingVideosAsync(stoppingToken);
-
         await foreach (Guid videoId in queue.DequeueAllAsync(stoppingToken))
         {
             try
@@ -33,19 +31,6 @@ public class VideoProcessingWorker(
                 logger.LogError(ex, "Unexpected error while processing video {VideoId}", videoId);
             }
         }
-    }
-
-    public Task RecoverPendingVideosAsync(CancellationToken cancellationToken)
-    {
-        return queue.RecoverPendingAsync(
-            scopeFactory,
-            logger,
-            jobDescription: "video(s)",
-            isPending: v => v.Status == VideoStatus.Uploaded || v.Status == VideoStatus.Processing,
-            orderBy: v => v.CreatedAt,
-            idSelector: v => v.Id,
-            cancellationToken: cancellationToken
-        );
     }
 
     public async Task ProcessAsync(Guid videoId, CancellationToken cancellationToken)
