@@ -1,7 +1,7 @@
 import { apiUrl } from './apiClient'
 import { ApiError, ClientErrorCodes, readErrorResponse } from './apiError'
 
-export type OutputContainerFormat = 'Mp4' | 'Webm'
+export type OutputContainerFormat = 'Mp4' | 'Webm' | 'Mov' | 'Mkv' | 'Avi'
 export type VideoCodecOption = 'H264' | 'Vp9'
 export type EncodingPresetOption = 'Ultrafast' | 'Fast' | 'Medium' | 'Slow'
 export type CompressionJobStatus = 'Pending' | 'Processing' | 'Ready' | 'Failed'
@@ -35,7 +35,7 @@ export interface CompressionJobResponse {
   outputSizeBytes: number | null
 }
 
-const VALID_FORMATS: ReadonlyArray<OutputContainerFormat> = ['Mp4', 'Webm']
+const VALID_FORMATS: ReadonlyArray<OutputContainerFormat> = ['Mp4', 'Webm', 'Mov', 'Mkv', 'Avi']
 const VALID_CODECS: ReadonlyArray<VideoCodecOption> = ['H264', 'Vp9']
 const VALID_PRESETS: ReadonlyArray<EncodingPresetOption> = ['Ultrafast', 'Fast', 'Medium', 'Slow']
 const VALID_STATUSES: ReadonlyArray<CompressionJobStatus> = ['Pending', 'Processing', 'Ready', 'Failed']

@@ -26,6 +26,22 @@ export const RESOLUTION_PRESET_DIMENSIONS: Record<
   '480p': { width: 854, height: 480 },
 }
 
+export interface OutputFormatOption {
+  value: OutputContainerFormat
+  label: string
+  codecLabel: string
+  defaultCodec: VideoCodecOption
+  description: string
+}
+
+export const OUTPUT_FORMAT_OPTIONS: ReadonlyArray<OutputFormatOption> = [
+  { value: 'Mp4', label: 'MP4', codecLabel: 'H.264 / AAC', defaultCodec: 'H264', description: 'Universal compatibility' },
+  { value: 'Webm', label: 'WebM', codecLabel: 'VP9 / Opus', defaultCodec: 'Vp9', description: 'Web-optimized compression' },
+  { value: 'Mov', label: 'MOV', codecLabel: 'H.264 / AAC', defaultCodec: 'H264', description: 'Apple / QuickTime' },
+  { value: 'Mkv', label: 'MKV', codecLabel: 'H.264 / AAC', defaultCodec: 'H264', description: 'Flexible container' },
+  { value: 'Avi', label: 'AVI', codecLabel: 'H.264 / MP3', defaultCodec: 'H264', description: 'Legacy playback' },
+]
+
 export function getCompatibleCodec(format: OutputContainerFormat): VideoCodecOption {
   return format === 'Webm' ? 'Vp9' : 'H264'
 }
@@ -34,7 +50,9 @@ export function isCompatibleFormatCodec(
   format: OutputContainerFormat,
   codec: VideoCodecOption
 ): boolean {
-  return (format === 'Mp4' && codec === 'H264') || (format === 'Webm' && codec === 'Vp9')
+  if (format === 'Mkv') return codec === 'H264' || codec === 'Vp9'
+  if (format === 'Webm') return codec === 'Vp9'
+  return codec === 'H264'
 }
 
 export function getMaxCrf(codec: VideoCodecOption): number {

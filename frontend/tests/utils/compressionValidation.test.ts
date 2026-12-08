@@ -20,12 +20,15 @@ const baseInput: CompressionFormInput = {
 const sourceRes = { width: 1920, height: 1080 }
 
 describe('compressionValidation', () => {
-  it('maps compatible codecs for MP4 and WebM', () => {
+  it('maps compatible codecs for all supported container formats', () => {
     expect(getCompatibleCodec('Mp4')).toBe('H264')
     expect(getCompatibleCodec('Webm')).toBe('Vp9')
+    expect(getCompatibleCodec('Mov')).toBe('H264')
+    expect(getCompatibleCodec('Mkv')).toBe('H264')
+    expect(getCompatibleCodec('Avi')).toBe('H264')
   })
 
-  it('accepts valid parameters', () => {
+  it('accepts valid parameters including expanded container formats', () => {
     const result = validateCompressionParameters(baseInput, sourceRes)
     expect(result.error).toBeNull()
     expect(result.request).toEqual({
@@ -38,6 +41,19 @@ describe('compressionValidation', () => {
       targetSizeBytes: null,
       preset: 'Medium',
     })
+
+    expect(
+      validateCompressionParameters({ ...baseInput, format: 'Mov', videoCodec: 'H264' }, sourceRes).error
+    ).toBeNull()
+    expect(
+      validateCompressionParameters({ ...baseInput, format: 'Mkv', videoCodec: 'H264' }, sourceRes).error
+    ).toBeNull()
+    expect(
+      validateCompressionParameters({ ...baseInput, format: 'Mkv', videoCodec: 'Vp9', crfInput: '31' }, sourceRes).error
+    ).toBeNull()
+    expect(
+      validateCompressionParameters({ ...baseInput, format: 'Avi', videoCodec: 'H264' }, sourceRes).error
+    ).toBeNull()
   })
 
   it('rejects incompatible format/codec pairings', () => {
@@ -46,6 +62,12 @@ describe('compressionValidation', () => {
     ).toMatch(/not compatible/i)
     expect(
       validateCompressionParameters({ ...baseInput, format: 'Webm', videoCodec: 'H264' }, sourceRes).error
+    ).toMatch(/not compatible/i)
+    expect(
+      validateCompressionParameters({ ...baseInput, format: 'Mov', videoCodec: 'Vp9' }, sourceRes).error
+    ).toMatch(/not compatible/i)
+    expect(
+      validateCompressionParameters({ ...baseInput, format: 'Avi', videoCodec: 'Vp9' }, sourceRes).error
     ).toMatch(/not compatible/i)
   })
 

@@ -130,14 +130,18 @@ public class CompressionJobsControllerTests(VideoApiFactory factory) : IClassFix
         (await response.Content.ReadAsByteArrayAsync()).Should().Equal(content);
     }
 
-    [Fact]
-    public async Task Download_ReadyWebmJob_ReturnsWebmContentType()
+    [Theory]
+    [InlineData("holiday_compressed.webm", "video/webm")]
+    [InlineData("holiday_compressed.mov", "video/quicktime")]
+    [InlineData("holiday_compressed.mkv", "video/x-matroska")]
+    [InlineData("holiday_compressed.avi", "video/x-msvideo")]
+    public async Task Download_ReadyExpandedFormatJob_ReturnsExpectedContentType(string fileName, string expectedMediaType)
     {
         Video video = await SeedReadyVideoAsync();
         CompressionJob job = await SeedJobAsync(
             video.Id,
             CompressionJobStatus.Ready,
-            outputFileName: "holiday_compressed.webm",
+            outputFileName: fileName,
             fileContent: [1, 2, 3, 4]
         );
         HttpClient client = factory.CreateClient();
@@ -145,8 +149,8 @@ public class CompressionJobsControllerTests(VideoApiFactory factory) : IClassFix
         HttpResponseMessage response = await client.GetAsync(DownloadUrl(job.Id));
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
-        response.Content.Headers.ContentType!.MediaType.Should().Be("video/webm");
-        response.Content.Headers.ContentDisposition!.FileName!.Trim('"').Should().Be("holiday_compressed.webm");
+        response.Content.Headers.ContentType!.MediaType.Should().Be(expectedMediaType);
+        response.Content.Headers.ContentDisposition!.FileName!.Trim('"').Should().Be(fileName);
     }
 
     [Fact]

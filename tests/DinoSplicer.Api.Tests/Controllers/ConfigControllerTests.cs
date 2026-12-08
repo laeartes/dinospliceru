@@ -25,8 +25,8 @@ public class ConfigControllerTests(VideoApiFactory factory) : IClassFixture<Vide
         ConfigResponse? body = await response.Content.ReadFromJsonAsync<ConfigResponse>();
         body.Should().NotBeNull();
         body!.VideoUpload.MaxFileSizeBytes.Should().Be(VideoApiFactory.TestMaxFileSizeBytes);
-        body.VideoUpload.AllowedExtensions.Should().Equal(".mp4", ".mov", ".mkv", ".webm");
-        body.VideoUpload.AllowedContentTypes.Should().Equal("video/mp4", "video/quicktime", "video/x-matroska", "video/matroska", "video/webm");
+        body.VideoUpload.AllowedExtensions.Should().Equal(".mp4", ".mov", ".mkv", ".webm", ".avi");
+        body.VideoUpload.AllowedContentTypes.Should().Equal("video/mp4", "video/quicktime", "video/x-matroska", "video/matroska", "video/webm", "video/x-msvideo");
     }
 
     [Fact]
@@ -59,13 +59,13 @@ public class ConfigControllerTests(VideoApiFactory factory) : IClassFixture<Vide
         await using WebApplicationFactory<Program> customFactory = factory.WithConfiguration(new Dictionary<string, string?>
         {
             ["VideoUpload:MaxFileSizeBytes"] = "2048",
-            ["VideoUpload:AllowedExtensions:4"] = ".avi",
+            ["VideoUpload:AllowedExtensions:5"] = ".flv",
         });
         HttpClient client = customFactory.CreateClient();
 
         ConfigResponse? body = await client.GetFromJsonAsync<ConfigResponse>(ConfigUrl);
 
         body!.VideoUpload.MaxFileSizeBytes.Should().Be(2048);
-        body.VideoUpload.AllowedExtensions.Should().Contain(".avi");
+        body.VideoUpload.AllowedExtensions.Should().Contain(".flv");
     }
 }
