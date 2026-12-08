@@ -381,7 +381,8 @@ public class FFMpegVideoCompressorTests : IDisposable
     {
         using WebApplicationFactory<Program> baseFactory = new();
         using WebApplicationFactory<Program> factory = baseFactory.WithWebHostBuilder(b =>
-            b.UseSetting("Database:MigrateOnStartup", "false"));
+            b.UseSetting("Database:MigrateOnStartup", "false")
+             .UseSetting("Database:RecoverInterruptedJobsOnStartup", "false"));
 
         IVideoCompressor compressor = factory.Services.GetRequiredService<IVideoCompressor>();
 

@@ -88,6 +88,28 @@ public class StartupJobRecoveryServiceTests(VideoApiFactory factory) : IClassFix
     }
 
     [Fact]
+    public async Task ServerRestartWithMigrateOnStartupDisabled_StillRecoversInterruptedJobs()
+    {
+        Video processingVideo = CreateVideo(VideoStatus.Processing);
+        await using (AsyncServiceScope seedScope = factory.Services.CreateAsyncScope())
+        {
+            AppDbContext db = seedScope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.Videos.Add(processingVideo);
+            await db.SaveChangesAsync();
+        }
+
+        using WebApplicationFactory<Program> restartedHost = factory.WithConfiguration(new Dictionary<string, string?>
+        {
+            ["Database:MigrateOnStartup"] = "false",
+        });
+        _ = restartedHost.Services;
+
+        await using AsyncServiceScope verifyScope = factory.Services.CreateAsyncScope();
+        AppDbContext verifyDb = verifyScope.ServiceProvider.GetRequiredService<AppDbContext>();
+        (await verifyDb.Videos.AsNoTracking().SingleAsync(v => v.Id == processingVideo.Id)).Status.Should().Be(VideoStatus.Failed);
+    }
+
+    [Fact]
     public async Task RecoverInterruptedJobsAsync_WhenNoInterruptedJobsExist_ReturnsZero()
     {
         await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
