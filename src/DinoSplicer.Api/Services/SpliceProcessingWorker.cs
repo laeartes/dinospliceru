@@ -24,8 +24,6 @@ public class SpliceProcessingWorker(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        await RecoverPendingJobsAsync(stoppingToken);
-
         await foreach (Guid jobId in queue.DequeueAllAsync(stoppingToken))
         {
             try
@@ -41,19 +39,6 @@ public class SpliceProcessingWorker(
                 logger.LogError(ex, "Unexpected error while processing splice job {JobId}", jobId);
             }
         }
-    }
-
-    public Task RecoverPendingJobsAsync(CancellationToken cancellationToken)
-    {
-        return queue.RecoverPendingAsync(
-            scopeFactory,
-            logger,
-            jobDescription: "splice job(s)",
-            isPending: j => j.Status == SpliceJobStatus.Pending || j.Status == SpliceJobStatus.Processing,
-            orderBy: j => j.CreatedAt,
-            idSelector: j => j.Id,
-            cancellationToken: cancellationToken
-        );
     }
 
     public async Task ProcessAsync(Guid jobId, CancellationToken cancellationToken)

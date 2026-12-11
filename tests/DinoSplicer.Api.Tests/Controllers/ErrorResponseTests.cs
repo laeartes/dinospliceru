@@ -49,6 +49,7 @@ public class ErrorResponseTests(VideoApiFactory factory) : IClassFixture<VideoAp
         await using WebApplicationFactory<Program> failingFactory = factory.WithWebHostBuilder(builder =>
             builder
                 .UseSetting("Database:MigrateOnStartup", "false")
+                .UseSetting("Database:RecoverInterruptedJobsOnStartup", "false")
                 .ConfigureServices(services =>
                     services.AddScoped<AppDbContext>(_ => throw new InvalidOperationException("secret db failure"))));
         HttpClient client = failingFactory.CreateClient();

@@ -64,6 +64,7 @@ builder.Services.AddHostedService<SpliceProcessingWorker>();
 // Cut requests are validated against the source video before a CutJob is queued
 builder.Services.AddSingleton<ICutRequestValidator, CutRequestValidator>();
 builder.Services.AddSingleton<IFileSystem, SystemFileSystem>();
+builder.Services.AddScoped<IStartupJobRecoveryService, StartupJobRecoveryService>();
 builder.Services.AddSingleton<IFFMpegRunner, FFMpegRunner>();
 builder.Services.AddSingleton<IVideoCutter, FFMpegVideoCutter>();
 builder.Services.AddHostedService<CutProcessingWorker>();
@@ -118,6 +119,13 @@ if (app.Configuration.GetValue("Database:MigrateOnStartup", true))
     AppDbContext dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     await dbContext.Database.MigrateAsync();
     app.Logger.LogInformation("EF Core database migrations applied successfully.");
+}
+
+if (app.Configuration.GetValue("Database:RecoverInterruptedJobsOnStartup", true))
+{
+    await using AsyncServiceScope scope = app.Services.CreateAsyncScope();
+    IStartupJobRecoveryService recoveryService = scope.ServiceProvider.GetRequiredService<IStartupJobRecoveryService>();
+    await recoveryService.RecoverInterruptedJobsAsync();
 }
 
 if (app.Environment.IsDevelopment())

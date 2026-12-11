@@ -68,31 +68,6 @@ public class SpliceProcessingWorkerTests(VideoApiFactory factory) : IClassFixtur
         File.Exists(leftoverFile).Should().BeFalse();
     }
 
-    [Theory]
-    [InlineData(SpliceJobStatus.Pending)]
-    [InlineData(SpliceJobStatus.Processing)]
-    public async Task RecoverPendingJobsAsync_UnfinishedJob_RequeuesJobId(SpliceJobStatus status)
-    {
-        SpliceJob job = await SeedJobAsync(SpliceMode.ByLength, 3, status);
-        BackgroundJobQueue<SpliceJob> queue = new();
-
-        await CreateWorker(queue).RecoverPendingJobsAsync(CancellationToken.None);
-
-        // Earlier tests in this class may have left other unfinished jobs, so read until this one shows up
-        using CancellationTokenSource cts = new(TimeSpan.FromSeconds(5));
-        List<Guid> dequeuedIds = [];
-        await foreach (Guid id in queue.DequeueAllAsync(cts.Token))
-        {
-            dequeuedIds.Add(id);
-            if (id == job.Id)
-            {
-                break;
-            }
-        }
-
-        dequeuedIds.Should().Contain(job.Id);
-    }
-
     [Fact]
     public async Task ProcessAsync_StubSplicerSucceeds_SetsReadyAndCreatesOutputsWithoutRealFile()
     {
