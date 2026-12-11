@@ -138,7 +138,7 @@ public class CompressionControllerTests(VideoApiFactory factory) : IClassFixture
     }
 
     [Theory]
-    [InlineData("""{ "format": "Avi" }""")]
+    [InlineData("""{ "format": "Flv" }""")]
     [InlineData("""{ "videoCodec": 99 }""")]
     [InlineData("""{ "preset": "Turbo" }""")]
     [InlineData("""{ "crf": 64 }""")]
