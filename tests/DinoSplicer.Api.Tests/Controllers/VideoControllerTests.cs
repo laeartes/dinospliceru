@@ -51,7 +51,7 @@ public class VideoControllerTests(VideoApiFactory factory) : IClassFixture<Video
 
     [Theory]
     [InlineData("notes.txt", "text/plain", ApiErrorCodes.UnsupportedFileExtension)]
-    [InlineData("clip.avi", "video/x-msvideo", ApiErrorCodes.UnsupportedFileExtension)]
+    [InlineData("clip.flv", "video/x-flv", ApiErrorCodes.UnsupportedFileExtension)]
     [InlineData("clip.mp4", "text/plain", ApiErrorCodes.UnsupportedContentType)]
     public async Task Upload_InvalidExtensionOrContentType_Returns415(string fileName, string contentType, string expectedCode)
     {
