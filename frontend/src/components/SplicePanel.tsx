@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, type FormEvent } from 'react'
-import type { VideoResponse } from '../api/videoApi'
+import { promoteJobOutput, type VideoResponse } from '../api/videoApi'
 import { type SpliceMode, type SpliceSegment, downloadSpliceOutput } from '../api/spliceApi'
 import { toErrorPayload } from '../api/apiError'
 import { useSpliceJob } from '../hooks/useSpliceJob'
@@ -16,9 +16,19 @@ interface SplicePanelProps {
   video: VideoResponse
   onBack?: () => void
   onSplicingChange?: (isSplicing: boolean) => void
+  onUseInWorkspace?: (video: VideoResponse) => void
+  onSavedVideoAdded?: (video: VideoResponse) => void
+  canPromoteToWorkspace?: boolean
 }
 
-export default function SplicePanel({ video, onBack, onSplicingChange }: SplicePanelProps) {
+export default function SplicePanel({
+  video,
+  onBack,
+  onSplicingChange,
+  onUseInWorkspace,
+  onSavedVideoAdded,
+  canPromoteToWorkspace = true,
+}: SplicePanelProps) {
   const [mode, setMode] = useState<SpliceMode>('ByLength')
   const [lengthUnit, setLengthUnit] = useState<LengthUnit>('s')
   const [sizeUnit, setSizeUnit] = useState<SizeUnit>('MB')
@@ -27,6 +37,8 @@ export default function SplicePanel({ video, onBack, onSplicingChange }: SpliceP
   const [downloadProgress, setDownloadProgress] = useState<{ id: string; percent: number } | null>(null)
   const [bulkDownload, setBulkDownload] = useState<{ current: number; total: number } | null>(null)
   const [downloadError, setDownloadError] = useState<string | null>(null)
+  const [promotingSegmentId, setPromotingSegmentId] = useState<string | null>(null)
+  const promotedSegmentsRef = useRef(new Map<string, VideoResponse>())
   const downloadAbortRef = useRef<AbortController | null>(null)
 
   const { spliceState, startSplice, reset, retry } = useSpliceJob(video.id)
@@ -107,6 +119,28 @@ export default function SplicePanel({ video, onBack, onSplicingChange }: SpliceP
 
     if (downloadAbortRef.current === controller) {
       downloadAbortRef.current = null
+    }
+  }
+
+  async function handleUseSegmentInWorkspace(segment: SpliceSegment) {
+    if (!onUseInWorkspace || promotingSegmentId !== null || !canPromoteToWorkspace) return
+
+    const cached = promotedSegmentsRef.current.get(segment.id)
+    if (cached) {
+      onUseInWorkspace(cached)
+      return
+    }
+
+    setPromotingSegmentId(segment.id)
+    try {
+      const promoted = await promoteJobOutput('splice', segment.id)
+      promotedSegmentsRef.current.set(segment.id, promoted)
+      onSavedVideoAdded?.(promoted)
+      onUseInWorkspace(promoted)
+    } catch (err: unknown) {
+      showError(toErrorPayload(err, 'Failed to load segment into workspace'))
+    } finally {
+      setPromotingSegmentId(null)
     }
   }
 
@@ -402,13 +436,15 @@ export default function SplicePanel({ video, onBack, onSplicingChange }: SpliceP
           </div>
 
           {/* Segments List / Table */}
-          <div className="w-full max-w-lg overflow-hidden border border-cyber-border bg-slate-50 text-left font-mono text-xs">
+          <div className="w-full max-w-xl overflow-hidden border border-cyber-border bg-slate-50 text-left font-mono text-xs">
             <div className="grid grid-cols-12 bg-slate-100 p-2 font-semibold text-slate-600 border-b border-cyber-border">
               <span className="col-span-1 text-center">#</span>
-              <span className="col-span-4">Segment Name</span>
+              <span className={onUseInWorkspace ? 'col-span-3' : 'col-span-4'}>Segment Name</span>
               <span className="col-span-3">Duration</span>
               <span className="col-span-2 text-right">Size</span>
-              <span className="col-span-2 text-right">Save</span>
+              <span className={onUseInWorkspace ? 'col-span-3 text-right' : 'col-span-2 text-right'}>
+                {onUseInWorkspace ? 'Actions' : 'Save'}
+              </span>
             </div>
             <div className="divide-y divide-cyber-border" data-testid="segments-list">
               {spliceState.segments.length === 0 ? (
@@ -421,7 +457,10 @@ export default function SplicePanel({ video, onBack, onSplicingChange }: SpliceP
                     data-testid="segment-item"
                   >
                     <span className="col-span-1 text-center text-slate-400 font-bold">{idx + 1}</span>
-                    <span className="col-span-4 truncate font-medium text-slate-800" data-testid="segment-name">
+                    <span
+                      className={`${onUseInWorkspace ? 'col-span-3' : 'col-span-4'} truncate font-medium text-slate-800`}
+                      data-testid="segment-name"
+                    >
                       {segment.name}
                     </span>
                     <span className="col-span-3 text-slate-600" data-testid="segment-duration">
@@ -430,19 +469,40 @@ export default function SplicePanel({ video, onBack, onSplicingChange }: SpliceP
                     <span className="col-span-2 text-right font-medium text-slate-700" data-testid="segment-size">
                       {formatFileSize(segment.size)}
                     </span>
-                    <span className="col-span-2 flex flex-col items-end gap-1">
-                      <button
-                        type="button"
-                        onClick={() => void handleDownload(segment)}
-                        disabled={isDownloading}
-                        aria-label={`Download ${segment.name}`}
-                        className="border border-cyber-border bg-white px-2 py-0.5 font-mono text-[10px] text-cyber-dark hover:border-cyber-cyan hover:bg-cyber-cyan/10 disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyber-cyan transition-colors cursor-pointer"
-                        data-testid="segment-download-btn"
-                      >
-                        {downloadProgress?.id === segment.id
-                          ? `${downloadProgress.percent}%`
-                          : 'Download ⤓'}
-                      </button>
+                    <span
+                      className={`${onUseInWorkspace ? 'col-span-3' : 'col-span-2'} flex flex-col items-end gap-1`}
+                    >
+                      <span className="flex items-center justify-end gap-1">
+                        {onUseInWorkspace && (
+                          <button
+                            type="button"
+                            onClick={() => void handleUseSegmentInWorkspace(segment)}
+                            disabled={promotingSegmentId !== null || !canPromoteToWorkspace}
+                            title={
+                              !canPromoteToWorkspace
+                                ? 'Finish other active jobs before switching workspace video'
+                                : 'Use in Workspace'
+                            }
+                            aria-label={`Use ${segment.name} in workspace`}
+                            className="bg-cyber-pink px-2 py-0.5 font-mono text-[10px] font-medium text-white hover:bg-cyber-pink-hover disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyber-pink transition-colors cursor-pointer"
+                            data-testid="segment-use-in-workspace-btn"
+                          >
+                            {promotingSegmentId === segment.id ? '...' : 'Use ✦'}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => void handleDownload(segment)}
+                          disabled={isDownloading}
+                          aria-label={`Download ${segment.name}`}
+                          className="border border-cyber-border bg-white px-2 py-0.5 font-mono text-[10px] text-cyber-dark hover:border-cyber-cyan hover:bg-cyber-cyan/10 disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyber-cyan transition-colors cursor-pointer"
+                          data-testid="segment-download-btn"
+                        >
+                          {downloadProgress?.id === segment.id
+                            ? `${downloadProgress.percent}%`
+                            : 'Download ⤓'}
+                        </button>
+                      </span>
                       {downloadProgress?.id === segment.id && (
                         <span
                           role="progressbar"

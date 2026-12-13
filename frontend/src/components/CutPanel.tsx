@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, useRef, type FormEvent } from 'react'
 import { type VideoResponse, getVideoStreamUrl } from '../api/videoApi'
 import { type CutMode, getCutDownloadUrl } from '../api/cutApi'
 import { useCutJob } from '../hooks/useCutJob'
+import { useJobPromotion } from '../hooks/useJobPromotion'
 import { useToast } from '../hooks/useToast'
 import { formatFileSize } from '../utils/formatFileSize'
 import { formatTimestamp, parseTimestamp, validateCutRange } from '../utils/cutValidation'
@@ -11,13 +12,24 @@ interface CutPanelProps {
   localFile?: File | null
   onBack?: () => void
   onCuttingChange?: (isCutting: boolean) => void
+  onUseInWorkspace?: (video: VideoResponse) => void
+  onSavedVideoAdded?: (video: VideoResponse) => void
+  canPromoteToWorkspace?: boolean
 }
 
 function floorToTenths(seconds: number): number {
   return Math.floor(seconds * 10) / 10
 }
 
-export default function CutPanel({ video, localFile = null, onBack, onCuttingChange }: CutPanelProps) {
+export default function CutPanel({
+  video,
+  localFile = null,
+  onBack,
+  onCuttingChange,
+  onUseInWorkspace,
+  onSavedVideoAdded,
+  canPromoteToWorkspace = true,
+}: CutPanelProps) {
   const maxDuration = video.durationSeconds
   const maxBoundSeconds = maxDuration !== null ? floorToTenths(maxDuration) : null
   const [startInput, setStartInput] = useState('00:00.0')
@@ -29,6 +41,14 @@ export default function CutPanel({ video, localFile = null, onBack, onCuttingCha
 
   const { cutState, startCut, reset, retry } = useCutJob(video.id)
   const { showError } = useToast()
+  const { isPromoting, isAutoSaved, promoteToWorkspace } = useJobPromotion({
+    jobType: 'cut',
+    jobId: cutState.status === 'ready' ? cutState.job.jobId : null,
+    isReady: cutState.status === 'ready',
+    autoSave: Boolean(onSavedVideoAdded),
+    onSavedVideoAdded,
+    onUseInWorkspace,
+  })
 
   const previewUrl = useMemo(() => {
     if (!localFile || typeof URL.createObjectURL !== 'function') {
@@ -452,6 +472,18 @@ export default function CutPanel({ video, localFile = null, onBack, onCuttingCha
             >
               Download Clip ⤓ (｡•̀ᴗ-)✧
             </a>
+            {onUseInWorkspace && (
+              <button
+                type="button"
+                onClick={() => void promoteToWorkspace()}
+                disabled={isPromoting || !canPromoteToWorkspace}
+                title={!canPromoteToWorkspace ? 'Finish other active jobs before switching workspace video' : undefined}
+                className="bg-cyber-pink px-5 py-2 font-medium text-white hover:bg-cyber-pink-hover hover:-translate-y-0.5 hover:shadow-[3px_3px_0px_#373b3e] disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-y-0 disabled:hover:shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyber-pink focus-visible:ring-offset-2 transition-all cursor-pointer"
+                data-testid="cut-use-in-workspace-btn"
+              >
+                {isPromoting ? 'Loading... ( •̀_•́ )' : 'Use in Workspace ✦'}
+              </button>
+            )}
             <button
               type="button"
               onClick={handleCutAgain}
@@ -461,6 +493,11 @@ export default function CutPanel({ video, localFile = null, onBack, onCuttingCha
               Cut again (• ◡•) ✦
             </button>
           </div>
+          {isAutoSaved && (
+            <p className="text-[11px] font-mono text-slate-400" data-testid="cut-autosaved-hint">
+              Saved to My Saved Videos ♡
+            </p>
+          )}
         </div>
       )}
 
