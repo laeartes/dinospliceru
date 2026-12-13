@@ -7,6 +7,7 @@ import CutPanel from './components/CutPanel'
 import CompressionPanel from './components/CompressionPanel'
 import ConvertPanel from './components/ConvertPanel'
 import { useUploadConfig } from './hooks/useUploadConfig'
+import { useToast } from './hooks/useToast'
 import { deleteVideo, listVideos, type VideoResponse } from './api/videoApi'
 
 type WorkspaceView = 'overview' | 'cutter' | 'compressor' | 'converter' | 'splicer'
@@ -20,14 +21,16 @@ const WORKSPACE_TABS: ReadonlyArray<{
   { id: 'overview', label: 'Overview', symbol: '✦', accentClass: 'border-t-cyber-dark' },
   { id: 'cutter', label: 'Cut', symbol: '✧', accentClass: 'border-t-cyber-pink' },
   { id: 'compressor', label: 'Compress', symbol: '♡', accentClass: 'border-t-cyber-teal' },
-  { id: 'converter', label: 'Convert', symbol: '◇', accentClass: 'border-t-cyber-cyan' },
+  { id: 'converter', label: 'Convert', symbol: '◇', accentClass: 'border-t-cyber-dark' },
   { id: 'splicer', label: 'Splice', symbol: '★', accentClass: 'border-t-cyber-cyan' },
 ]
 
 function App() {
   const uploadConfig = useUploadConfig()
+  const { showSuccess } = useToast()
   const [readyVideo, setReadyVideo] = useState<VideoResponse | null>(null)
   const [savedVideos, setSavedVideos] = useState<VideoResponse[]>([])
+  const [editedVideoIds, setEditedVideoIds] = useState<ReadonlySet<string>>(() => new Set())
   const [selectedLocalFile, setSelectedLocalFile] = useState<File | null>(null)
   const [currentView, setCurrentView] = useState<WorkspaceView>('overview')
   const [isSplicing, setIsSplicing] = useState(false)
@@ -81,7 +84,41 @@ function App() {
   const handleDeleteSavedVideo = useCallback(async (videoId: string) => {
     await deleteVideo(videoId)
     setSavedVideos((prev) => prev.filter((item) => item.id !== videoId))
+    setEditedVideoIds((prev) => {
+      if (!prev.has(videoId)) return prev
+      const next = new Set(prev)
+      next.delete(videoId)
+      return next
+    })
   }, [])
+
+  const handleSavedVideoAdded = useCallback((video: VideoResponse) => {
+    setSavedVideos((prev) => [video, ...prev.filter((item) => item.id !== video.id)])
+    setEditedVideoIds((prev) => {
+      if (prev.has(video.id)) return prev
+      const next = new Set(prev)
+      next.add(video.id)
+      return next
+    })
+  }, [])
+
+  const handleUseInWorkspace = useCallback(
+    (video: VideoResponse) => {
+      setSelectedLocalFile(null)
+      setReadyVideo(video)
+      handleSavedVideoAdded(video)
+      showSuccess(`Loaded ${video.fileName} into workspace! ✦`)
+    },
+    [handleSavedVideoAdded, showSuccess]
+  )
+
+  function canPromoteFrom(sourceView: WorkspaceView): boolean {
+    if (sourceView !== 'cutter' && isCutting) return false
+    if (sourceView !== 'compressor' && isCompressing) return false
+    if (sourceView !== 'converter' && isConverting) return false
+    if (sourceView !== 'splicer' && isSplicing) return false
+    return true
+  }
 
   const navigateToView = useCallback((view: WorkspaceView, focusPanel: boolean) => {
     setCurrentView(view)
@@ -130,7 +167,7 @@ function App() {
               <div
                 role="tablist"
                 aria-label="Video workspace tools"
-                className="-mb-[2px] relative z-10 grid grid-cols-5 border-2 border-b-0 border-cyber-border bg-slate-100 divide-x divide-cyber-border"
+                className="-mb-[2px] relative z-10 grid grid-cols-5 border-x-2 border-cyber-border bg-slate-100 divide-x divide-cyber-border"
                 data-testid="workspace-tablist"
               >
                 {WORKSPACE_TABS.map((tab, index) => {
@@ -152,23 +189,25 @@ function App() {
                       title={isActive ? `${tab.label}: working hard~ ( •̀_•́ )` : undefined}
                       onClick={() => navigateToView(tab.id, false)}
                       onKeyDown={(e) => handleTabKeyDown(e, index)}
-                      className={`inline-flex items-center justify-center gap-1.5 border-t-2 px-3 py-2.5 font-mono text-xs transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyber-cyan ${
+                      className={`inline-flex items-center justify-center gap-1.5 px-2 py-2.5 font-mono text-xs transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyber-cyan ${
                         isSelected
-                          ? `${tab.accentClass} bg-white text-cyber-dark font-bold`
-                          : 'border-t-transparent text-slate-500 hover:bg-white/70 hover:text-cyber-dark'
+                          ? `border-t-[3px] ${tab.accentClass} border-b-2 border-b-white bg-white text-cyber-dark font-bold`
+                          : 'border-t-2 border-t-cyber-border border-b-2 border-b-cyber-border text-slate-500 hover:bg-white/70 hover:text-cyber-dark'
                       }`}
                       data-testid={`workspace-tab-${tab.id}`}
                     >
                       <span
-                        className={isSelected ? 'text-cyber-pink' : 'text-slate-400'}
+                        className={`inline-block w-3.5 text-center leading-none ${
+                          isSelected ? 'text-cyber-pink' : 'text-slate-400'
+                        }`}
                         aria-hidden="true"
                       >
                         {tab.symbol}
                       </span>
-                      <span>{tab.label}</span>
+                      <span className="leading-none">{tab.label}</span>
                       {isActive && (
                         <span
-                          className="h-2 w-2 rounded-full bg-cyber-pink animate-pulse"
+                          className="h-2 w-2 shrink-0 rounded-full bg-cyber-pink animate-pulse"
                           aria-hidden="true"
                           data-testid={`workspace-tab-${tab.id}-active`}
                         />
@@ -192,7 +231,9 @@ function App() {
             >
               <VideoUploader
                 config={uploadConfig.config}
+                activeVideo={readyVideo}
                 savedVideos={savedVideos}
+                editedVideoIds={editedVideoIds}
                 onDeleteSavedVideo={handleDeleteSavedVideo}
                 onFileSelect={setSelectedLocalFile}
                 onVideoReady={handleVideoReady}
@@ -225,6 +266,9 @@ function App() {
                     video={readyVideo}
                     onBack={() => navigateToView('overview', true)}
                     onSplicingChange={setIsSplicing}
+                    onUseInWorkspace={handleUseInWorkspace}
+                    onSavedVideoAdded={handleSavedVideoAdded}
+                    canPromoteToWorkspace={canPromoteFrom('splicer')}
                   />
                 </div>
                 <div
@@ -244,6 +288,9 @@ function App() {
                     localFile={selectedLocalFile}
                     onBack={() => navigateToView('overview', true)}
                     onCuttingChange={setIsCutting}
+                    onUseInWorkspace={handleUseInWorkspace}
+                    onSavedVideoAdded={handleSavedVideoAdded}
+                    canPromoteToWorkspace={canPromoteFrom('cutter')}
                   />
                 </div>
                 <div
@@ -262,6 +309,9 @@ function App() {
                     video={readyVideo}
                     onBack={() => navigateToView('overview', true)}
                     onCompressingChange={setIsCompressing}
+                    onUseInWorkspace={handleUseInWorkspace}
+                    onSavedVideoAdded={handleSavedVideoAdded}
+                    canPromoteToWorkspace={canPromoteFrom('compressor')}
                   />
                 </div>
                 <div
@@ -280,6 +330,9 @@ function App() {
                     video={readyVideo}
                     onBack={() => navigateToView('overview', true)}
                     onConvertingChange={setIsConverting}
+                    onUseInWorkspace={handleUseInWorkspace}
+                    onSavedVideoAdded={handleSavedVideoAdded}
+                    canPromoteToWorkspace={canPromoteFrom('converter')}
                   />
                 </div>
               </>

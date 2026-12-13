@@ -53,9 +53,16 @@ function formatTimeRemaining(expiresAt?: string | null): string | null {
   return `${Math.max(1, minutes)}m left`
 }
 
+function isEditedVideo(video: VideoResponse, editedVideoIds?: ReadonlySet<string>): boolean {
+  if (editedVideoIds?.has(video.id)) return true
+  return /_(cut|compressed|converted)\.[^.]+$/i.test(video.fileName) || /segment_\d+/i.test(video.fileName)
+}
+
 interface VideoUploaderProps {
   config: VideoUploadConfig
+  activeVideo?: VideoResponse | null
   savedVideos?: VideoResponse[]
+  editedVideoIds?: ReadonlySet<string>
   onDeleteSavedVideo?: (videoId: string) => Promise<void>
   onFileSelect?: (file: File | null) => void
   onVideoReady?: (video: VideoResponse | null) => void
@@ -71,7 +78,9 @@ interface VideoUploaderProps {
 
 function VideoUploader({
   config,
+  activeVideo = null,
   savedVideos = [],
+  editedVideoIds,
   onDeleteSavedVideo,
   onFileSelect,
   onVideoReady,
@@ -108,6 +117,13 @@ function VideoUploader({
       onVideoReady?.(null)
     }
   }, [uploadState, onVideoReady])
+
+  // Keep Overview synced when another tool panel promotes a job output into the workspace
+  useEffect(() => {
+    if (uploadState.status === 'ready' && activeVideo && uploadState.video.id !== activeVideo.id) {
+      selectReadyVideo(activeVideo)
+    }
+  }, [activeVideo, uploadState, selectReadyVideo])
 
   useEffect(() => {
     if (selectedFile) {
@@ -208,7 +224,7 @@ function VideoUploader({
   if (isCutting) activeTools.push('Cut')
   if (isCompressing) activeTools.push('Compress')
   if (isConverting) activeTools.push('Convert')
-  if (isSplicing) activeTools.push('Splicer')
+  if (isSplicing) activeTools.push('Splice')
   const hasActiveJobs = activeTools.length > 0
 
   function handleUploadAnother() {
@@ -384,7 +400,7 @@ function VideoUploader({
               <span data-testid="video-ready-status">Status: Ready (｡•̀ᴗ-)✧</span>
             </div>
 
-            <div className="flex flex-wrap justify-center gap-4 border border-cyber-border bg-slate-50 p-4 text-xs font-mono text-slate-600 w-full max-w-md">
+            <div className="grid w-full max-w-md grid-cols-2 gap-x-6 gap-y-2 border border-cyber-border bg-slate-50 p-4 text-center text-xs font-mono text-slate-600">
               <div>
                 <span className="text-slate-400">Size: </span>
                 <span className="font-semibold text-slate-700">{formatFileSize(uploadState.video.sizeBytes)}</span>
@@ -415,11 +431,11 @@ function VideoUploader({
               )}
             </div>
 
-            <div className="mt-2 flex flex-wrap justify-center items-center gap-3">
+            <div className="mt-2 grid w-full max-w-md grid-cols-2 gap-3">
               <button
                 type="button"
                 onClick={onOpenCutter}
-                className="inline-flex items-center gap-2 bg-cyber-pink px-5 py-2 font-medium text-white hover:bg-cyber-pink-hover hover:-translate-y-0.5 hover:shadow-[3px_3px_0px_#373b3e] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyber-pink focus-visible:ring-offset-2 transition-all cursor-pointer"
+                className="inline-flex w-full items-center justify-center gap-2 bg-cyber-pink px-4 py-2.5 font-medium text-white hover:bg-cyber-pink-hover hover:-translate-y-0.5 hover:shadow-[3px_3px_0px_#373b3e] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyber-pink focus-visible:ring-offset-2 transition-all cursor-pointer"
                 data-testid="open-cutter-btn"
               >
                 {isCutting ? (
@@ -434,7 +450,7 @@ function VideoUploader({
               <button
                 type="button"
                 onClick={onOpenCompressor}
-                className="inline-flex items-center gap-2 bg-cyber-teal px-5 py-2 font-medium text-white hover:bg-cyber-cyan hover:text-cyber-dark hover:-translate-y-0.5 hover:shadow-[3px_3px_0px_#373b3e] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyber-teal focus-visible:ring-offset-2 transition-all cursor-pointer"
+                className="inline-flex w-full items-center justify-center gap-2 bg-cyber-teal px-4 py-2.5 font-medium text-white hover:bg-cyber-cyan hover:text-cyber-dark hover:-translate-y-0.5 hover:shadow-[3px_3px_0px_#373b3e] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyber-teal focus-visible:ring-offset-2 transition-all cursor-pointer"
                 data-testid="open-compressor-btn"
               >
                 {isCompressing ? (
@@ -449,7 +465,7 @@ function VideoUploader({
               <button
                 type="button"
                 onClick={onOpenConverter}
-                className="inline-flex items-center gap-2 bg-cyber-dark px-5 py-2 font-medium text-white hover:bg-slate-700 hover:-translate-y-0.5 hover:shadow-[3px_3px_0px_#86cecb] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyber-dark focus-visible:ring-offset-2 transition-all cursor-pointer"
+                className="inline-flex w-full items-center justify-center gap-2 bg-cyber-dark px-4 py-2.5 font-medium text-white hover:bg-slate-700 hover:-translate-y-0.5 hover:shadow-[3px_3px_0px_#86cecb] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyber-dark focus-visible:ring-offset-2 transition-all cursor-pointer"
                 data-testid="open-converter-btn"
               >
                 {isConverting ? (
@@ -464,16 +480,16 @@ function VideoUploader({
               <button
                 type="button"
                 onClick={onOpenSplicer}
-                className="inline-flex items-center gap-2 bg-cyber-cyan px-5 py-2 font-medium text-cyber-dark hover:bg-cyber-cyan-hover hover:text-white hover:-translate-y-0.5 hover:shadow-[3px_3px_0px_#373b3e] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyber-cyan focus-visible:ring-offset-2 transition-all cursor-pointer"
+                className="inline-flex w-full items-center justify-center gap-2 bg-cyber-cyan px-4 py-2.5 font-medium text-cyber-dark hover:bg-cyber-cyan-hover hover:text-white hover:-translate-y-0.5 hover:shadow-[3px_3px_0px_#373b3e] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyber-cyan focus-visible:ring-offset-2 transition-all cursor-pointer"
                 data-testid="open-splicer-btn"
               >
                 {isSplicing ? (
                   <>
                     <span className="h-2 w-2 rounded-full bg-cyber-dark animate-pulse" aria-hidden="true" />
-                    <span>Splicer (processing...) ( •̀_•́ ) ✦</span>
+                    <span>Splice (processing...) ( •̀_•́ ) ✦</span>
                   </>
                 ) : (
-                  <span>Splicer (｡•̀ᴗ-)✧ ✦</span>
+                  <span>Splice (｡•̀ᴗ-)✧ ✦</span>
                 )}
               </button>
             </div>
@@ -486,7 +502,7 @@ function VideoUploader({
               className="mt-1 border border-cyber-border px-4 py-1.5 font-mono text-xs text-slate-600 hover:border-slate-400 hover:text-cyber-dark disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-400 disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyber-cyan transition-colors cursor-pointer"
               data-testid="upload-another-btn"
             >
-              Upload another video ✦
+              {savedVideos.length > 0 ? 'Switch / Upload another video ✦' : 'Upload another video ✦'}
             </button>
 
             {hasActiveJobs && (
@@ -724,6 +740,7 @@ function VideoUploader({
                   const timeLeft = formatTimeRemaining(video.expiresAt)
                   const isReady = video.status === 'Ready'
                   const isDeleting = deletingVideoId === video.id
+                  const isEdited = isEditedVideo(video, editedVideoIds)
                   return (
                     <li
                       key={video.id}
@@ -731,7 +748,17 @@ function VideoUploader({
                       data-testid={`saved-video-item-${video.id}`}
                     >
                       <div className="min-w-0 flex-1">
-                        <p className="truncate font-semibold text-slate-800">{video.fileName}</p>
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <p className="truncate font-semibold text-slate-800">{video.fileName}</p>
+                          {isEdited && (
+                            <span
+                              className="shrink-0 border border-cyber-pink/40 bg-cyber-pink/10 px-1.5 py-0.5 text-[10px] font-semibold text-cyber-pink"
+                              data-testid={`saved-video-edited-${video.id}`}
+                            >
+                              edited ✦
+                            </span>
+                          )}
+                        </div>
                         <p className="text-[11px] text-slate-500">
                           {formatFileSize(video.sizeBytes)}
                           {video.durationSeconds !== null && ` · ${formatDuration(video.durationSeconds)}`}
