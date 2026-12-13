@@ -22,7 +22,7 @@ public class VideoController(
     IOptions<VideoRetentionOptions> retentionOptions,
     IWebHostEnvironment environment,
     IBackgroundJobQueue<Video> processingQueue,
-    IVideoAccessCoordinator accessCoordinator,
+    IVideoDeletionService deletionService,
     IFileSystem fileSystem,
     ISessionContext sessionContext,
     IContentTypeProvider contentTypeProvider,
@@ -289,109 +289,40 @@ public class VideoController(
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
     {
-        if (!accessCoordinator.TryAcquireDelete(id))
+        DateTime now = DateTime.UtcNow;
+        Guid sessionId = sessionContext.SessionId;
+
+        // Only the owning session may delete, and to the user an expired video is already gone
+        bool ownsVideo = await db.Videos
+            .AnyAsync(v => v.Id == id && v.SessionId == sessionId && v.ExpiresAt > now, cancellationToken);
+        if (!ownsVideo)
         {
-            throw new ResourceConflictException(
+            throw CreateVideoNotFoundException(id);
+        }
+
+        VideoDeletionResult result = await deletionService.DeleteAsync(id, cancellationToken);
+
+        return result switch
+        {
+            VideoDeletionResult.Deleted => NoContent(),
+            VideoDeletionResult.NotFound => throw CreateVideoNotFoundException(id),
+            VideoDeletionResult.InUse => throw new ResourceConflictException(
                 "The video is currently in use and cannot be deleted. Try again shortly.",
-                ApiErrorCodes.VideoProcessing
-            );
-        }
-
-        try
-        {
-            DateTime now = DateTime.UtcNow;
-            Guid sessionId = sessionContext.SessionId;
-
-            Video video = await db.Videos
-                .FirstOrDefaultAsync(v => v.Id == id && v.SessionId == sessionId && v.ExpiresAt > now, cancellationToken)
-                ?? throw CreateVideoNotFoundException(id);
-
-            // FFmpeg may have the file open while processing, so deleting now could fail or break the job
-            if (video.Status == VideoStatus.Processing)
-            {
-                throw new ResourceConflictException(
-                    "The video cannot be deleted while it is being processed. Try again once processing has finished.",
-                    ApiErrorCodes.VideoProcessing
-                );
-            }
-
-            List<SpliceJob> spliceJobs = await db.SpliceJobs
-                .Where(j => j.SourceVideoId == id)
-                .ToListAsync(cancellationToken);
-
-            // Same reason as above: FFmpeg reads the video while splicing it
-            if (spliceJobs.Any(j => j.Status == SpliceJobStatus.Processing))
-            {
-                throw new ResourceConflictException(
-                    "The video cannot be deleted while it is being spliced. Try again once splicing has finished.",
-                    ApiErrorCodes.VideoSplicing
-                );
-            }
-
-            List<CutJob> cutJobs = await db.CutJobs
-                .AsNoTracking()
-                .Where(j => j.SourceVideoId == id)
-                .ToListAsync(cancellationToken);
-
-            if (cutJobs.Any(j => j.Status == CutJobStatus.Processing))
-            {
-                throw new ResourceConflictException(
-                    "The video cannot be deleted while it is being cut. Try again once cutting has finished.",
-                    ApiErrorCodes.VideoCutting
-                );
-            }
-
-            List<CompressionJob> compressionJobs = await db.CompressionJobs
-                .AsNoTracking()
-                .Where(j => j.SourceVideoId == id)
-                .ToListAsync(cancellationToken);
-
-            if (compressionJobs.Any(j => j.Status == CompressionJobStatus.Processing))
-            {
-                throw new ResourceConflictException(
-                    "The video cannot be deleted while it is being compressed. Try again once compression has finished.",
-                    ApiErrorCodes.VideoCompressing
-                );
-            }
-
-            // Remove the DB row first: if the file delete then fails we are left with an orphan file,
-            // which is harmless, instead of a row pointing at a file that no longer exists
-            db.Videos.Remove(video);
-            await db.SaveChangesAsync(cancellationToken);
-
-            // Same path as built in Upload, keep the two in sync
-            string storageDirectory = Path.GetFullPath(_options.StoragePath, environment.ContentRootPath);
-            string fullPath = Path.Combine(storageDirectory, video.FileName);
-
-            await fileSystem.DeleteFileIfExistsAsync(fullPath, CancellationToken.None);
-
-            // The database deletes the splice jobs together with the video, their segment files are removed here
-            foreach (SpliceJob job in spliceJobs)
-            {
-                string outputDirectory = SpliceProcessingWorker.GetOutputDirectory(storageDirectory, job.Id);
-                await fileSystem.DeleteDirectoryRecursiveAsync(outputDirectory, CancellationToken.None);
-            }
-
-            foreach (CutJob job in cutJobs)
-            {
-                string outputDirectory = CutJob.GetOutputDirectory(storageDirectory, job.Id);
-                await fileSystem.DeleteDirectoryRecursiveAsync(outputDirectory, CancellationToken.None);
-            }
-
-            foreach (CompressionJob job in compressionJobs)
-            {
-                string outputDirectory = CompressionJob.GetOutputDirectory(storageDirectory, job.Id);
-                await fileSystem.DeleteDirectoryRecursiveAsync(outputDirectory, CancellationToken.None);
-            }
-
-            metrics.RecordCleanupDeletion(DinoSplicerMetrics.UserDeleteReason);
-
-            return NoContent();
-        }
-        finally
-        {
-            accessCoordinator.CompleteDelete(id);
-        }
+                ApiErrorCodes.VideoProcessing),
+            VideoDeletionResult.VideoProcessing => throw new ResourceConflictException(
+                "The video cannot be deleted while it is being processed. Try again once processing has finished.",
+                ApiErrorCodes.VideoProcessing),
+            VideoDeletionResult.Splicing => throw new ResourceConflictException(
+                "The video cannot be deleted while it is being spliced. Try again once splicing has finished.",
+                ApiErrorCodes.VideoSplicing),
+            VideoDeletionResult.Cutting => throw new ResourceConflictException(
+                "The video cannot be deleted while it is being cut. Try again once cutting has finished.",
+                ApiErrorCodes.VideoCutting),
+            VideoDeletionResult.Compressing => throw new ResourceConflictException(
+                "The video cannot be deleted while it is being compressed. Try again once compression has finished.",
+                ApiErrorCodes.VideoCompressing),
+            _ => throw new InvalidOperationException($"Unexpected video deletion result '{result}'."),
+        };
     }
 
     private async Task<PromotedJobSource> ResolvePromotedJobSourceAsync(

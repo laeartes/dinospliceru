@@ -84,6 +84,7 @@ builder.Services.AddHostedService<CutProcessingWorker>();
 builder.Services.AddSingleton<ICompressionRequestValidator, CompressionRequestValidator>();
 builder.Services.AddSingleton<IVideoCompressor, FFMpegVideoCompressor>();
 builder.Services.AddHostedService<CompressionProcessingWorker>();
+builder.Services.AddScoped<IVideoDeletionService, VideoDeletionService>();
 
 builder.Services.AddControllers().ConfigureApiBehaviorOptions(options =>
 {
