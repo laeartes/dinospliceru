@@ -1,11 +1,14 @@
+using DinoSplicer.Api.Models;
+
+using Microsoft.Extensions.Options;
+
 namespace DinoSplicer.Api.Middleware;
 
 /// <summary>Issues and reads the anonymous <c>dino_session_id</c> HttpOnly cookie so each browser session is isolated.</summary>
-public class SessionCookieMiddleware(RequestDelegate next, IWebHostEnvironment environment)
+public class SessionCookieMiddleware(RequestDelegate next, IWebHostEnvironment environment, IOptions<VideoRetentionOptions> retentionOptions)
 {
     public const string CookieName = "dino_session_id";
     public const string SessionIdItemKey = "DinoSessionId";
-    public static readonly TimeSpan SessionLifetime = TimeSpan.FromHours(48);
 
     public Task InvokeAsync(HttpContext context)
     {
@@ -20,7 +23,7 @@ public class SessionCookieMiddleware(RequestDelegate next, IWebHostEnvironment e
             HttpOnly = true,
             SameSite = SameSiteMode.Lax,
             Secure = context.Request.IsHttps || !environment.IsDevelopment(),
-            MaxAge = SessionLifetime,
+            MaxAge = retentionOptions.Value.RetentionPeriod,
             Path = "/",
             IsEssential = true,
         });
