@@ -2,6 +2,7 @@ import { apiUrl } from './apiClient'
 import { ApiError, ClientErrorCodes, readErrorResponse, toApiError } from './apiError'
 
 type VideoStatus = 'Uploaded' | 'Processing' | 'Ready' | 'Failed'
+type PromoteJobType = 'cut' | 'compression' | 'splice'
 
 interface Resolution {
   width: number
@@ -179,10 +180,42 @@ async function deleteVideo(id: string, signal?: AbortSignal): Promise<void> {
   }
 }
 
+/** Promotes a completed cut, compression/convert, or splice output into a session video. */
+async function promoteJobOutput(
+  jobType: PromoteJobType,
+  id: string,
+  signal?: AbortSignal
+): Promise<VideoResponse> {
+  const response = await fetch(apiUrl('/api/videos/from-job'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify({ jobType, id }),
+    signal,
+  })
+  if (!response.ok) {
+    throw await readErrorResponse(response, `Failed to promote output: HTTP ${response.status}`)
+  }
+
+  const data: unknown = await response.json()
+  if (!isVideoResponse(data)) {
+    throw new ApiError('Failed to promote output: unexpected response shape', ClientErrorCodes.UnexpectedResponse)
+  }
+
+  return data
+}
+
 /** Returns the session-scoped stream URL for previewing a saved video. */
 function getVideoStreamUrl(id: string): string {
   return apiUrl(`/api/videos/${encodeURIComponent(id)}/stream`)
 }
 
-export { uploadVideo, getVideoStatus, listVideos, deleteVideo, getVideoStreamUrl }
-export type { VideoUploadResponse, VideoResponse, VideoStatus, Resolution, UploadVideoOptions }
+export { uploadVideo, getVideoStatus, listVideos, deleteVideo, promoteJobOutput, getVideoStreamUrl }
+export type {
+  VideoUploadResponse,
+  VideoResponse,
+  VideoStatus,
+  PromoteJobType,
+  Resolution,
+  UploadVideoOptions,
+}
