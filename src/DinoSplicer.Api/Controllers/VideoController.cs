@@ -19,6 +19,7 @@ namespace DinoSplicer.Api.Controllers;
 public class VideoController(
     AppDbContext db,
     IOptions<VideoUploadOptions> uploadOptions,
+    IOptions<VideoRetentionOptions> retentionOptions,
     IWebHostEnvironment environment,
     IBackgroundJobQueue<Video> processingQueue,
     IVideoAccessCoordinator accessCoordinator,
@@ -100,7 +101,7 @@ public class VideoController(
             SizeBytes = file.Length,
             Status = VideoStatus.Uploaded,
             CreatedAt = now,
-            ExpiresAt = now.Add(Video.RetentionPeriod),
+            ExpiresAt = now.Add(retentionOptions.Value.RetentionPeriod),
         };
         video.FileName = $"{video.Id}{Path.GetExtension(file.FileName).ToLowerInvariant()}";
         string fullPath = Path.Combine(storageDirectory, video.FileName);
