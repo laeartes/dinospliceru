@@ -390,6 +390,7 @@ public class FFMpegVideoCutterTests : IDisposable
     {
         public Task<bool> CreateDirectoryIfNotExistsAsync(string directoryPath, CancellationToken cancellationToken = default) => Task.FromResult(true);
         public Task<long> GetFileLengthAsync(string filePath, CancellationToken cancellationToken = default) => Task.FromResult(0L);
+        public Task CopyFileAsync(string sourcePath, string destinationPath, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task DeleteFileIfExistsAsync(string filePath, CancellationToken cancellationToken = default) => throw new IOException("file locked");
         public Task DeleteDirectoryRecursiveAsync(string directoryPath, CancellationToken cancellationToken = default) => throw new IOException("directory locked");
         public Task DeleteDirectoryIfEmptyAsync(string directoryPath, CancellationToken cancellationToken = default) => throw new IOException("directory locked");
