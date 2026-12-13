@@ -625,5 +625,58 @@ describe('SplicePanel', () => {
       expect(downloadSpy).toHaveBeenCalledTimes(2)
       expect(screen.getByTestId('download-error')).toHaveTextContent('Download failed on the server')
     })
+
+    it('promotes a splice segment into the workspace on demand when Use is clicked', async () => {
+      vi.spyOn(spliceApi, 'createSpliceJob').mockResolvedValue({
+        jobId: 'job-ready',
+        status: 'Pending',
+      })
+      vi.spyOn(spliceApi, 'getSpliceJob').mockResolvedValue({
+        id: 'job-ready',
+        status: 'Ready',
+        segments: [
+          { id: 'out-1', name: 'nature_clip_part1.mp4', duration: 30, size: 10485760 },
+        ],
+      })
+      const promoted = {
+        ...mockReadyVideo,
+        id: 'promoted-seg-1',
+        fileName: 'nature_clip_part1.mp4',
+        durationSeconds: 30,
+      }
+      const fetchMock = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 201,
+        json: () => Promise.resolve(promoted),
+      })
+      vi.stubGlobal('fetch', fetchMock)
+
+      const onUseInWorkspace = vi.fn()
+      const onSavedVideoAdded = vi.fn()
+
+      render(
+        <SplicePanel
+          video={mockReadyVideo}
+          onUseInWorkspace={onUseInWorkspace}
+          onSavedVideoAdded={onSavedVideoAdded}
+        />
+      )
+
+      fireEvent.change(screen.getByTestId('splice-value-input'), { target: { value: '30' } })
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('start-splice-btn'))
+      })
+
+      // Splice should NOT auto-promote segments on completion
+      expect(fetchMock).not.toHaveBeenCalled()
+
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('segment-use-in-workspace-btn'))
+      })
+
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      expect(onSavedVideoAdded).toHaveBeenCalledWith(promoted)
+      expect(onUseInWorkspace).toHaveBeenCalledWith(promoted)
+    })
   })
 })

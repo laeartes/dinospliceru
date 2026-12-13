@@ -733,7 +733,7 @@ describe('VideoUploader', () => {
     expect(onOpenCompressor).toHaveBeenCalledTimes(1)
 
     const splicerBtn = screen.getByTestId('open-splicer-btn')
-    expect(splicerBtn).toHaveTextContent(/Splicer/i)
+    expect(splicerBtn).toHaveTextContent(/Splice/i)
     fireEvent.click(splicerBtn)
     expect(onOpenSplicer).toHaveBeenCalledTimes(1)
 
@@ -819,7 +819,7 @@ describe('VideoUploader', () => {
       <VideoUploader config={defaultConfig} isCutting={true} isCompressing={true} isSplicing={true} />
     )
     expect(screen.getByTestId('upload-another-btn')).toBeDisabled()
-    expect(screen.getByTestId('active-jobs-guard-msg')).toHaveTextContent(/Cut, Compress, Splicer/)
+    expect(screen.getByTestId('active-jobs-guard-msg')).toHaveTextContent(/Cut, Compress, Splice/)
 
     rerender(
       <VideoUploader config={defaultConfig} isCutting={false} isCompressing={false} isSplicing={false} />
@@ -896,9 +896,27 @@ describe('VideoUploader', () => {
     })
 
     const splicerBtn = screen.getByTestId('open-splicer-btn')
-    expect(splicerBtn).toHaveTextContent('Splicer (processing...) ( •̀_•́ ) ✦')
+    expect(splicerBtn).toHaveTextContent('Splice (processing...) ( •̀_•́ ) ✦')
 
     vi.useRealTimers()
+  })
+
+  it('shows edited badge on promoted saved videos', () => {
+    const editedVideo = {
+      id: 'edited-vid-1',
+      fileName: 'clip_cut.mp4',
+      contentType: 'video/mp4',
+      sizeBytes: 2048,
+      durationSeconds: 10,
+      resolution: { width: 1280, height: 720 },
+      codec: 'h264',
+      status: 'Ready' as const,
+      createdAt: '2026-12-13T10:00:00Z',
+    }
+
+    render(<VideoUploader config={defaultConfig} savedVideos={[editedVideo]} />)
+
+    expect(screen.getByTestId('saved-video-edited-edited-vid-1')).toHaveTextContent('edited ✦')
   })
 })
 

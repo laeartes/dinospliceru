@@ -225,9 +225,9 @@ describe('App', () => {
     const backBtn = await screen.findByTestId('splice-back-btn')
     fireEvent.click(backBtn)
 
-    // Now on overview screen, the splicer button shows processing badge!
+    // Now on overview screen, the splice button shows processing badge!
     const overviewSplicerBtn = screen.getByTestId('open-splicer-btn')
-    expect(overviewSplicerBtn).toHaveTextContent('Splicer (processing...) ( •̀_•́ ) ✦')
+    expect(overviewSplicerBtn).toHaveTextContent('Splice (processing...) ( •̀_•́ ) ✦')
   })
 
   it('opens CutPanel from Ready overview with local video preview and returns cleanly via Back button', async () => {
@@ -591,5 +591,137 @@ describe('App', () => {
 
     expect(await screen.findByTestId('workspace-tablist')).toBeInTheDocument()
     expect(screen.getByTestId('ready-file-name')).toHaveTextContent('returned_clip.mkv')
+  })
+
+  it('promotes a completed Cut output into the workspace, clears local file preview, and adds it to saved videos', async () => {
+    const createObjectUrlSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:local-original')
+    const revokeObjectUrlSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+
+    class MockXHR {
+      upload = { onprogress: null }
+      status = 201
+      responseText = JSON.stringify({
+        id: 'orig-vid-1',
+        fileName: 'original.mkv',
+        sizeBytes: 4096,
+        status: 'Uploaded',
+      })
+      onload: (() => void) | null = null
+      open() {}
+      send() {
+        setTimeout(() => this.onload?.(), 0)
+      }
+    }
+    vi.stubGlobal('XMLHttpRequest', MockXHR)
+
+    const promotedVideo = {
+      id: 'promoted-cut-vid-2',
+      fileName: 'original_cut.mkv',
+      contentType: 'video/x-matroska',
+      sizeBytes: 1024,
+      durationSeconds: 10.0,
+      resolution: { width: 1280, height: 720 },
+      codec: 'h264',
+      status: 'Ready',
+      createdAt: '2026-12-13T12:00:00Z',
+    }
+
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(okResponse()) // config
+      .mockResolvedValueOnce(emptyVideosResponse()) // initial listVideos
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: () =>
+          Promise.resolve({
+            id: 'orig-vid-1',
+            fileName: 'original.mkv',
+            contentType: 'video/x-matroska',
+            sizeBytes: 4096,
+            durationSeconds: 30.0,
+            resolution: { width: 1280, height: 720 },
+            codec: 'h264',
+            status: 'Ready',
+            createdAt: '2026-12-13T11:00:00Z',
+          }),
+      }) // getVideoStatus
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 202,
+        json: () =>
+          Promise.resolve({
+            jobId: 'cut-job-99',
+            sourceVideoId: 'orig-vid-1',
+            startSeconds: 0,
+            endSeconds: 10,
+            mode: 'FastCopy',
+            status: 'Pending',
+            progressPercent: 0,
+            outputFileName: null,
+            outputDurationSeconds: null,
+            outputSizeBytes: null,
+            errorMessage: null,
+            createdAt: '2026-12-13T11:05:00Z',
+          }),
+      }) // triggerCut
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: () =>
+          Promise.resolve({
+            jobId: 'cut-job-99',
+            sourceVideoId: 'orig-vid-1',
+            startSeconds: 0,
+            endSeconds: 10,
+            mode: 'FastCopy',
+            status: 'Ready',
+            progressPercent: 100,
+            outputFileName: 'original_cut.mkv',
+            outputDurationSeconds: 10.0,
+            outputSizeBytes: 1024,
+            errorMessage: null,
+            createdAt: '2026-12-13T11:05:00Z',
+          }),
+      }) // getCutJobStatus
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 201,
+        json: () => Promise.resolve(promotedVideo),
+      }) // promoteJobOutput (auto-save)
+    vi.stubGlobal('fetch', fetchMock)
+
+    render(<App />)
+
+    expect(await screen.findByRole('region', { name: /video uploader/i })).toBeInTheDocument()
+    const input = screen.getByTestId('file-input')
+    fireEvent.change(input, { target: { files: [new File(['x'], 'original.mkv', { type: 'video/x-matroska' })] } })
+    fireEvent.click(screen.getByTestId('confirm-upload'))
+
+    fireEvent.click(await screen.findByTestId('open-cutter-btn'))
+    expect(screen.getByTestId('cut-video-preview')).toHaveAttribute('src', 'blob:local-original')
+
+    fireEvent.change(screen.getByTestId('cut-end-input'), { target: { value: '00:10.0' } })
+    fireEvent.click(screen.getByTestId('start-cut-btn'))
+
+    const useInWorkspaceBtn = await screen.findByTestId('cut-use-in-workspace-btn')
+    // Wait for background auto-save to complete so clicking reuses it without duplicate POST
+    await screen.findByTestId('cut-autosaved-hint')
+
+    fireEvent.click(useInWorkspaceBtn)
+
+    // Stays on Cut tab, remounted with the promoted video using stream URL instead of stale local blob
+    expect(screen.getByTestId('workspace-tab-cutter')).toHaveAttribute('aria-selected', 'true')
+    expect(await screen.findByTestId('cut-video-preview')).toHaveAttribute(
+      'src',
+      expect.stringMatching(/\/api\/videos\/promoted-cut-vid-2\/stream$/)
+    )
+    expect(screen.getByTestId('cut-end-input')).toHaveValue('00:10.0')
+
+    // Overview tab also reflects the promoted video
+    fireEvent.click(screen.getByTestId('workspace-tab-overview'))
+    expect(screen.getByTestId('ready-file-name')).toHaveTextContent('original_cut.mkv')
+
+    createObjectUrlSpy.mockRestore()
+    revokeObjectUrlSpy.mockRestore()
   })
 })
