@@ -7,6 +7,8 @@ public interface IFileSystem
 
     Task<long> GetFileLengthAsync(string filePath, CancellationToken cancellationToken = default);
 
+    Task CopyFileAsync(string sourcePath, string destinationPath, CancellationToken cancellationToken = default);
+
     Task DeleteFileIfExistsAsync(string filePath, CancellationToken cancellationToken = default);
 
     Task DeleteDirectoryRecursiveAsync(string directoryPath, CancellationToken cancellationToken = default);
