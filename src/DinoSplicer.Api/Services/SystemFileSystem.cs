@@ -21,6 +21,17 @@ public class SystemFileSystem : IFileSystem
         return Task.Run(() => new FileInfo(filePath).Length, cancellationToken);
     }
 
+    public async Task CopyFileAsync(string sourcePath, string destinationPath, CancellationToken cancellationToken = default)
+    {
+        await using FileStream source = new(
+            sourcePath, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 81920, useAsync: true
+        );
+        await using FileStream destination = new(
+            destinationPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, bufferSize: 81920, useAsync: true
+        );
+        await source.CopyToAsync(destination, cancellationToken);
+    }
+
     public Task DeleteFileIfExistsAsync(string filePath, CancellationToken cancellationToken = default)
     {
         return Task.Run(() =>

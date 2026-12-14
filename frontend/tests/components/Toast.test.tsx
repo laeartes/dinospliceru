@@ -24,4 +24,12 @@ describe('Toast', () => {
 
         expect(onDismiss).toHaveBeenCalledTimes(1)
     })
+
+    it('renders a success toast as a status notification without an error code', () => {
+        render(<Toast successMessage="Loaded clip_cut.mp4 into workspace! ✦" onDismiss={vi.fn()} />)
+
+        expect(screen.getByRole('status')).toBeInTheDocument()
+        expect(screen.getByTestId('toast-message')).toHaveTextContent('Loaded clip_cut.mp4 into workspace! ✦')
+        expect(screen.queryByTestId('toast-code')).not.toBeInTheDocument()
+    })
 })

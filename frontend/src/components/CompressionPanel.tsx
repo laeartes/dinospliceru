@@ -7,6 +7,7 @@ import {
   type VideoCodecOption,
 } from '../api/compressionApi'
 import { useCompressionJob } from '../hooks/useCompressionJob'
+import { useJobPromotion } from '../hooks/useJobPromotion'
 import { useToast } from '../hooks/useToast'
 import { formatFileSize } from '../utils/formatFileSize'
 import { formatTimestamp } from '../utils/cutValidation'
@@ -26,6 +27,9 @@ interface CompressionPanelProps {
   video: VideoResponse
   onBack?: () => void
   onCompressingChange?: (isCompressing: boolean) => void
+  onUseInWorkspace?: (video: VideoResponse) => void
+  onSavedVideoAdded?: (video: VideoResponse) => void
+  canPromoteToWorkspace?: boolean
 }
 
 const PRESET_OPTIONS: ReadonlyArray<{ value: EncodingPresetOption; hint: string }> = [
@@ -66,6 +70,9 @@ export default function CompressionPanel({
   video,
   onBack,
   onCompressingChange,
+  onUseInWorkspace,
+  onSavedVideoAdded,
+  canPromoteToWorkspace = true,
 }: CompressionPanelProps) {
   const [format, setFormat] = useState<OutputContainerFormat>('Mp4')
   const [videoCodec, setVideoCodec] = useState<VideoCodecOption>('H264')
@@ -84,6 +91,14 @@ export default function CompressionPanel({
 
   const { compressionState, startCompression, reset, retry } = useCompressionJob(video.id)
   const { showError } = useToast()
+  const { isPromoting, isAutoSaved, promoteToWorkspace } = useJobPromotion({
+    jobType: 'compression',
+    jobId: compressionState.status === 'ready' ? compressionState.job.jobId : null,
+    isReady: compressionState.status === 'ready',
+    autoSave: Boolean(onSavedVideoAdded),
+    onSavedVideoAdded,
+    onUseInWorkspace,
+  })
 
   useEffect(() => {
     if (compressionState.status === 'error' || compressionState.status === 'failed') {
@@ -668,6 +683,18 @@ export default function CompressionPanel({
             >
               Download Compressed ⤓ (｡•̀ᴗ-)✧
             </a>
+            {onUseInWorkspace && (
+              <button
+                type="button"
+                onClick={() => void promoteToWorkspace()}
+                disabled={isPromoting || !canPromoteToWorkspace}
+                title={!canPromoteToWorkspace ? 'Finish other active jobs before switching workspace video' : undefined}
+                className="bg-cyber-pink px-5 py-2 font-medium text-white hover:bg-cyber-pink-hover hover:-translate-y-0.5 hover:shadow-[3px_3px_0px_#373b3e] disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-y-0 disabled:hover:shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyber-pink focus-visible:ring-offset-2 transition-all cursor-pointer"
+                data-testid="compression-use-in-workspace-btn"
+              >
+                {isPromoting ? 'Loading... ( •̀_•́ )' : 'Use in Workspace ✦'}
+              </button>
+            )}
             <button
               type="button"
               onClick={reset}
@@ -677,6 +704,11 @@ export default function CompressionPanel({
               Compress again (• ◡•) ✦
             </button>
           </div>
+          {isAutoSaved && (
+            <p className="text-[11px] font-mono text-slate-400" data-testid="compression-autosaved-hint">
+              Saved to My Saved Videos ♡
+            </p>
+          )}
         </div>
       )}
 

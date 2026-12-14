@@ -1,3 +1,5 @@
+using System.Net.Mime;
+
 using DinoSplicer.Api.Data;
 using DinoSplicer.Api.Exceptions;
 using DinoSplicer.Api.Extensions;
@@ -5,6 +7,7 @@ using DinoSplicer.Api.Models;
 using DinoSplicer.Api.Services;
 
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -19,7 +22,10 @@ public class VideoController(
     IBackgroundJobQueue<Video> processingQueue,
     IVideoAccessCoordinator accessCoordinator,
     IFileSystem fileSystem,
-    ISessionContext sessionContext
+    ISessionContext sessionContext,
+    IContentTypeProvider contentTypeProvider,
+    IVideoMetadataExtractor metadataExtractor,
+    ILogger<VideoController> logger
 ) : ApiControllerBase
 
 {
@@ -133,6 +139,84 @@ public class VideoController(
 
         VideoUploadResponse response = new(video.Id, video.OriginalFileName, video.SizeBytes, video.Status.ToString());
         return Created($"/api/videos/{video.Id}", response);
+    }
+
+    [HttpPost("from-job")]
+    public async Task<ActionResult<VideoResponse>> PromoteFromJob(
+        [FromBody] PromoteJobOutputRequest request,
+        CancellationToken cancellationToken
+    )
+    {
+        if (request.Id == Guid.Empty)
+        {
+            throw new DomainValidationException(
+                "A valid job or output id must be provided.",
+                ApiErrorCodes.ValidationFailed
+            );
+        }
+
+        DateTime now = DateTime.UtcNow;
+        Guid sessionId = sessionContext.SessionId;
+        PromotedJobSource source = await ResolvePromotedJobSourceAsync(request, sessionId, now, cancellationToken);
+
+        string storageDirectory = Path.GetFullPath(_options.StoragePath, environment.ContentRootPath);
+        string sourceFullPath = Path.Combine(storageDirectory, source.RelativeStoragePath);
+        if (!await fileSystem.FileExistsAsync(sourceFullPath, cancellationToken))
+        {
+            throw new ResourceNotFoundException(
+                "The output file for this job no longer exists on the server.",
+                source.MissingFileErrorCode
+            );
+        }
+
+        await fileSystem.CreateDirectoryIfNotExistsAsync(storageDirectory, cancellationToken);
+
+        if (!contentTypeProvider.TryGetContentType(source.OriginalFileName, out string? contentType))
+        {
+            contentType = MediaTypeNames.Application.Octet;
+        }
+
+        Video video = new()
+        {
+            SessionId = sessionId,
+            OriginalFileName = source.OriginalFileName,
+            ContentType = contentType,
+            Status = VideoStatus.Ready,
+            CreatedAt = now,
+            ExpiresAt = now.Add(Video.RetentionPeriod),
+        };
+        video.FileName = $"{video.Id}{Path.GetExtension(source.OriginalFileName).ToLowerInvariant()}";
+        string destinationPath = Path.Combine(storageDirectory, video.FileName);
+
+        try
+        {
+            await fileSystem.CopyFileAsync(sourceFullPath, destinationPath, cancellationToken);
+            video.SizeBytes = await fileSystem.GetFileLengthAsync(destinationPath, cancellationToken);
+
+            await PopulatePromotedMetadataAsync(video, destinationPath, source, cancellationToken);
+
+            db.Videos.Add(video);
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (Exception ex) when (ex is Microsoft.EntityFrameworkCore.DbUpdateException
+                                or Npgsql.NpgsqlException
+                                or System.Net.Sockets.SocketException
+                                or System.IO.IOException)
+        {
+            await fileSystem.DeleteFileIfExistsAsync(destinationPath, CancellationToken.None);
+            return ApiErrorResult(
+                StatusCodes.Status500InternalServerError,
+                "Couldn't save the promoted video record. Please try again shortly.",
+                ApiErrorCodes.DatabaseError
+            );
+        }
+        catch
+        {
+            await fileSystem.DeleteFileIfExistsAsync(destinationPath, CancellationToken.None);
+            throw;
+        }
+
+        return Created($"/api/videos/{video.Id}", VideoResponse.FromVideo(video));
     }
 
     [HttpGet]
@@ -303,6 +387,194 @@ public class VideoController(
         }
     }
 
+    private async Task<PromotedJobSource> ResolvePromotedJobSourceAsync(
+        PromoteJobOutputRequest request,
+        Guid sessionId,
+        DateTime now,
+        CancellationToken cancellationToken
+    )
+    {
+        string normalizedType = request.JobType.Trim().ToLowerInvariant();
+        return normalizedType switch
+        {
+            "cut" => await ResolveCutSourceAsync(request.Id, sessionId, now, cancellationToken),
+            "compression" => await ResolveCompressionSourceAsync(request.Id, sessionId, now, cancellationToken),
+            "splice" => await ResolveSpliceSourceAsync(request.Id, sessionId, now, cancellationToken),
+            _ => throw new DomainValidationException(
+                $"Unsupported job type '{request.JobType}'. Allowed values: cut, compression, splice.",
+                ApiErrorCodes.InvalidJobType
+            ),
+        };
+    }
+
+    private async Task<PromotedJobSource> ResolveCutSourceAsync(
+        Guid jobId,
+        Guid sessionId,
+        DateTime now,
+        CancellationToken cancellationToken
+    )
+    {
+        CutJob job = await db.CutJobs
+            .AsNoTracking()
+            .Include(j => j.SourceVideo)
+            .FirstOrDefaultAsync(
+                j => j.Id == jobId && j.SourceVideo != null && j.SourceVideo.SessionId == sessionId && j.SourceVideo.ExpiresAt > now,
+                cancellationToken
+            )
+            ?? throw new ResourceNotFoundException($"No cut job with id '{jobId}' exists.", ApiErrorCodes.CutJobNotFound);
+
+        if (job.Status != CutJobStatus.Ready)
+        {
+            throw new ResourceConflictException(
+                $"The cut job is {job.Status}; it must be Ready before its output can be used in the workspace.",
+                ApiErrorCodes.CutJobNotReady
+            );
+        }
+
+        if (string.IsNullOrWhiteSpace(job.OutputStoragePath) || string.IsNullOrWhiteSpace(job.OutputFileName))
+        {
+            throw new ResourceNotFoundException(
+                "The file for this cut job no longer exists on the server.",
+                ApiErrorCodes.CutOutputFileMissing
+            );
+        }
+
+        return new PromotedJobSource(
+            job.OutputStoragePath,
+            job.OutputFileName,
+            job.OutputDurationSeconds,
+            job.SourceVideo!.Resolution,
+            job.SourceVideo.Codec,
+            ApiErrorCodes.CutOutputFileMissing
+        );
+    }
+
+    private async Task<PromotedJobSource> ResolveCompressionSourceAsync(
+        Guid jobId,
+        Guid sessionId,
+        DateTime now,
+        CancellationToken cancellationToken
+    )
+    {
+        CompressionJob job = await db.CompressionJobs
+            .AsNoTracking()
+            .Include(j => j.SourceVideo)
+            .FirstOrDefaultAsync(
+                j => j.Id == jobId && j.SourceVideo != null && j.SourceVideo.SessionId == sessionId && j.SourceVideo.ExpiresAt > now,
+                cancellationToken
+            )
+            ?? throw new ResourceNotFoundException($"No compression job with id '{jobId}' exists.", ApiErrorCodes.CompressionJobNotFound);
+
+        if (job.Status != CompressionJobStatus.Ready)
+        {
+            throw new ResourceConflictException(
+                $"The compression job is {job.Status}; it must be Ready before its output can be used in the workspace.",
+                ApiErrorCodes.CompressionJobNotReady
+            );
+        }
+
+        if (string.IsNullOrWhiteSpace(job.OutputStoragePath) || string.IsNullOrWhiteSpace(job.OutputFileName))
+        {
+            throw new ResourceNotFoundException(
+                "The file for this compression job no longer exists on the server.",
+                ApiErrorCodes.CompressionOutputFileMissing
+            );
+        }
+
+        Resolution? fallbackResolution = job.TargetWidth.HasValue && job.TargetHeight.HasValue
+            ? new Resolution(job.TargetWidth.Value, job.TargetHeight.Value)
+            : job.SourceVideo!.Resolution;
+
+        return new PromotedJobSource(
+            job.OutputStoragePath,
+            job.OutputFileName,
+            job.OutputDurationSeconds,
+            fallbackResolution,
+            job.VideoCodec.ToString().ToLowerInvariant(),
+            ApiErrorCodes.CompressionOutputFileMissing
+        );
+    }
+
+    private async Task<PromotedJobSource> ResolveSpliceSourceAsync(
+        Guid outputId,
+        Guid sessionId,
+        DateTime now,
+        CancellationToken cancellationToken
+    )
+    {
+        SpliceOutput output = await db.SpliceOutputs
+            .AsNoTracking()
+            .Include(o => o.SpliceJob)
+            .ThenInclude(j => j!.SourceVideo)
+            .FirstOrDefaultAsync(
+                o => o.Id == outputId
+                    && o.SpliceJob != null
+                    && o.SpliceJob.SourceVideo != null
+                    && o.SpliceJob.SourceVideo.SessionId == sessionId
+                    && o.SpliceJob.SourceVideo.ExpiresAt > now,
+                cancellationToken
+            )
+            ?? throw new ResourceNotFoundException($"No splice output with id '{outputId}' exists.", ApiErrorCodes.SpliceOutputNotFound);
+
+        if (output.SpliceJob!.Status != SpliceJobStatus.Ready)
+        {
+            throw new ResourceConflictException(
+                $"The splice job is {output.SpliceJob.Status}; it must be Ready before its outputs can be used in the workspace.",
+                ApiErrorCodes.SpliceJobNotReady
+            );
+        }
+
+        if (string.IsNullOrWhiteSpace(output.StoragePath) || string.IsNullOrWhiteSpace(output.FileName))
+        {
+            throw new ResourceNotFoundException(
+                "The file for this splice output no longer exists on the server.",
+                ApiErrorCodes.SpliceOutputFileMissing
+            );
+        }
+
+        return new PromotedJobSource(
+            output.StoragePath,
+            output.FileName,
+            output.DurationSeconds,
+            output.SpliceJob.SourceVideo!.Resolution,
+            output.SpliceJob.SourceVideo.Codec,
+            ApiErrorCodes.SpliceOutputFileMissing
+        );
+    }
+
+    private async Task PopulatePromotedMetadataAsync(
+        Video video,
+        string destinationPath,
+        PromotedJobSource source,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            VideoMetadata metadata = await metadataExtractor.ExtractMetadata(
+                filePath: destinationPath,
+                extractCodec: true,
+                timeout: TimeSpan.FromSeconds(_options.MetadataTimeoutSeconds),
+                cancellationToken: cancellationToken
+            );
+
+            video.DurationSeconds = metadata.Duration.TotalSeconds;
+            video.Resolution = metadata.Resolution;
+            video.Codec = metadata.Codec;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Inline metadata extraction failed for promoted video {VideoId}; using job metadata fallback", video.Id);
+            video.DurationSeconds = source.FallbackDurationSeconds;
+            video.Resolution = source.FallbackResolution;
+            video.Codec = source.FallbackCodec;
+        }
+    }
+
     private static ResourceNotFoundException CreateVideoNotFoundException(Guid id)
     {
         return new ResourceNotFoundException(
@@ -310,4 +582,13 @@ public class VideoController(
             ApiErrorCodes.VideoNotFound
         );
     }
+
+    private sealed record PromotedJobSource(
+        string RelativeStoragePath,
+        string OriginalFileName,
+        double? FallbackDurationSeconds,
+        Resolution? FallbackResolution,
+        string? FallbackCodec,
+        string MissingFileErrorCode
+    );
 }

@@ -6,6 +6,7 @@ import {
   type OutputContainerFormat,
 } from '../api/compressionApi'
 import { useCompressionJob } from '../hooks/useCompressionJob'
+import { useJobPromotion } from '../hooks/useJobPromotion'
 import { useToast } from '../hooks/useToast'
 import { formatFileSize } from '../utils/formatFileSize'
 import { formatTimestamp } from '../utils/cutValidation'
@@ -18,6 +19,9 @@ interface ConvertPanelProps {
   video: VideoResponse
   onBack?: () => void
   onConvertingChange?: (isConverting: boolean) => void
+  onUseInWorkspace?: (video: VideoResponse) => void
+  onSavedVideoAdded?: (video: VideoResponse) => void
+  canPromoteToWorkspace?: boolean
 }
 
 type QualityMode = 'fast' | 'balanced' | 'high'
@@ -50,6 +54,9 @@ export default function ConvertPanel({
   video,
   onBack,
   onConvertingChange,
+  onUseInWorkspace,
+  onSavedVideoAdded,
+  canPromoteToWorkspace = true,
 }: ConvertPanelProps) {
   const [format, setFormat] = useState<OutputContainerFormat>(() =>
     getDefaultTargetFormat(video.fileName)
@@ -58,6 +65,14 @@ export default function ConvertPanel({
 
   const { compressionState, startCompression, reset, retry } = useCompressionJob(video.id)
   const { showError } = useToast()
+  const { isPromoting, isAutoSaved, promoteToWorkspace } = useJobPromotion({
+    jobType: 'compression',
+    jobId: compressionState.status === 'ready' ? compressionState.job.jobId : null,
+    isReady: compressionState.status === 'ready',
+    autoSave: Boolean(onSavedVideoAdded),
+    onSavedVideoAdded,
+    onUseInWorkspace,
+  })
 
   useEffect(() => {
     if (compressionState.status === 'error' || compressionState.status === 'failed') {
@@ -259,55 +274,80 @@ export default function ConvertPanel({
           compressionState.job.format
         )
         return (
-        <div className="flex flex-col items-center gap-4" aria-live="polite" data-testid="convert-ready-view">
+        <div className="flex flex-col items-center gap-4 py-2" aria-live="polite" data-testid="convert-ready-view">
+          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
+            <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
+            </svg>
+          </div>
+
+          <p className="text-slate-800 font-semibold text-lg">Conversion Complete! (｡•̀ᴗ-)✧</p>
+
           <div className="inline-flex items-center gap-2 border border-emerald-200 bg-emerald-50 px-3 py-1 font-mono text-xs text-emerald-800">
             <span className="h-2 w-2 rounded-full bg-emerald-500" />
             <span>Converted to {compressionState.job.format.toUpperCase()} (｡•̀ᴗ-)✧</span>
           </div>
 
-          <div className="w-full max-w-md border border-cyber-border bg-slate-50 p-4 text-left font-mono text-xs text-slate-600 space-y-1">
-            <p className="truncate">
-              <span className="text-slate-400">File: </span>
-              <span className="font-semibold text-cyber-dark" data-testid="convert-output-filename">
+          <div className="w-full max-w-md border border-cyber-border bg-slate-50 p-4 text-left font-mono text-xs text-slate-600 space-y-2">
+            <div className="flex justify-between gap-2">
+              <span className="text-slate-400">File:</span>
+              <span className="font-semibold text-cyber-dark truncate" data-testid="convert-output-filename">
                 {displayFileName}
               </span>
-            </p>
+            </div>
             {compressionState.job.outputSizeBytes !== null && (
-              <p>
-                <span className="text-slate-400">Size: </span>
+              <div className="flex justify-between gap-2">
+                <span className="text-slate-400">Size:</span>
                 <span className="font-semibold text-cyber-dark">
                   {formatFileSize(compressionState.job.outputSizeBytes)}
                 </span>
-              </p>
+              </div>
             )}
             {compressionState.job.outputDurationSeconds !== null && (
-              <p>
-                <span className="text-slate-400">Duration: </span>
+              <div className="flex justify-between gap-2">
+                <span className="text-slate-400">Duration:</span>
                 <span className="font-semibold text-cyber-dark">
                   {formatTimestamp(compressionState.job.outputDurationSeconds)}
                 </span>
-              </p>
+              </div>
             )}
           </div>
 
-          <div className="flex flex-wrap justify-center gap-3">
+          <div className="mt-2 flex flex-wrap items-center justify-center gap-3">
             <a
               href={getCompressionDownloadUrl(compressionState.job.jobId)}
               download={displayFileName}
-              className="bg-cyber-cyan px-5 py-2 font-mono text-sm font-semibold text-cyber-dark hover:bg-cyber-cyan-hover hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyber-cyan focus-visible:ring-offset-2 transition-colors"
+              className="bg-cyber-cyan px-5 py-2 font-medium text-cyber-dark hover:bg-cyber-cyan-hover hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyber-cyan focus-visible:ring-offset-2 transition-colors"
               data-testid="convert-download-link"
             >
-              Download {compressionState.job.format.toUpperCase()} ✦
+              Download {compressionState.job.format.toUpperCase()} ⤓ ✦
             </a>
+            {onUseInWorkspace && (
+              <button
+                type="button"
+                onClick={() => void promoteToWorkspace()}
+                disabled={isPromoting || !canPromoteToWorkspace}
+                title={!canPromoteToWorkspace ? 'Finish other active jobs before switching workspace video' : undefined}
+                className="bg-cyber-pink px-5 py-2 font-medium text-white hover:bg-cyber-pink-hover hover:-translate-y-0.5 hover:shadow-[3px_3px_0px_#373b3e] disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-y-0 disabled:hover:shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyber-pink focus-visible:ring-offset-2 transition-all cursor-pointer"
+                data-testid="convert-use-in-workspace-btn"
+              >
+                {isPromoting ? 'Loading... ( •̀_•́ )' : 'Use in Workspace ✦'}
+              </button>
+            )}
             <button
               type="button"
               onClick={reset}
-              className="border border-cyber-border px-4 py-2 font-mono text-xs text-cyber-dark hover:border-cyber-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 transition-colors cursor-pointer"
+              className="border border-cyber-border bg-white px-4 py-2 font-medium text-cyber-dark hover:border-cyber-pink hover:bg-cyber-pink/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyber-pink focus-visible:ring-offset-2 transition-colors cursor-pointer"
               data-testid="convert-another-btn"
             >
               Convert another format
             </button>
           </div>
+          {isAutoSaved && (
+            <p className="text-[11px] font-mono text-slate-400" data-testid="convert-autosaved-hint">
+              Saved to My Saved Videos ♡
+            </p>
+          )}
         </div>
         )
       })()}

@@ -6,10 +6,11 @@ import Toast from './Toast'
 const AUTO_DISMISS_MS = 6000
 const MAX_VISIBLE_TOASTS = 3
 
-interface ToastItem {
-    id: number
-    error: ApiErrorPayload
-}
+type NewToastItem =
+    | { variant: 'error'; error: ApiErrorPayload }
+    | { variant: 'success'; message: string }
+
+type ToastItem = NewToastItem & { id: number }
 
 interface ToastProviderProps {
     children: ReactNode
@@ -29,17 +30,32 @@ function ToastProvider({ children }: ToastProviderProps) {
         setToasts((current) => current.filter((toast) => toast.id !== id))
     }, [])
 
-    const showError = useCallback(
-        (error: ApiErrorPayload) => {
+    const enqueue = useCallback(
+        (item: NewToastItem) => {
             nextIdRef.current += 1
             const id = nextIdRef.current
-            setToasts((current) => [...current, { id, error }].slice(-MAX_VISIBLE_TOASTS))
+            const nextToast: ToastItem = { ...item, id }
+            setToasts((current) => [...current, nextToast].slice(-MAX_VISIBLE_TOASTS))
             timersRef.current.set(
                 id,
-                setTimeout(()=> dismiss(id), AUTO_DISMISS_MS)
+                setTimeout(() => dismiss(id), AUTO_DISMISS_MS)
             )
         },
         [dismiss]
+    )
+
+    const showError = useCallback(
+        (error: ApiErrorPayload) => {
+            enqueue({ variant: 'error', error })
+        },
+        [enqueue]
+    )
+
+    const showSuccess = useCallback(
+        (message: string) => {
+            enqueue({ variant: 'success', message })
+        },
+        [enqueue]
     )
 
     useEffect(() => {
@@ -50,7 +66,7 @@ function ToastProvider({ children }: ToastProviderProps) {
         }
     }, [])
 
-    const value = useMemo<ToastContextValue>(() => ({ showError }), [showError])
+    const value = useMemo<ToastContextValue>(() => ({ showError, showSuccess }), [showError, showSuccess])
 
     return (
         <ToastContext.Provider value={value}>
@@ -61,7 +77,12 @@ function ToastProvider({ children }: ToastProviderProps) {
                 data-testid="toast-region"
             >
                 {toasts.map((toast) => (
-                    <Toast key={toast.id} error={toast.error} onDismiss={() => dismiss(toast.id)} />
+                    <Toast
+                        key={toast.id}
+                        error={toast.variant === 'error' ? toast.error : undefined}
+                        successMessage={toast.variant === 'success' ? toast.message : undefined}
+                        onDismiss={() => dismiss(toast.id)}
+                    />
                 ))}
             </div>
         </ToastContext.Provider>

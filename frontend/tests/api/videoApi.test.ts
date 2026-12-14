@@ -1,5 +1,12 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { uploadVideo, getVideoStatus, listVideos, deleteVideo, type VideoResponse } from '../../src/api/videoApi'
+import {
+  uploadVideo,
+  getVideoStatus,
+  listVideos,
+  deleteVideo,
+  promoteJobOutput,
+  type VideoResponse,
+} from '../../src/api/videoApi'
 
 class MockXMLHttpRequest {
   static instances: MockXMLHttpRequest[] = []
@@ -255,6 +262,53 @@ describe('videoApi', () => {
       await expect(deleteVideo('vid-saved-1')).resolves.toBeUndefined()
       expect(fetchMock.mock.calls[0][0]).toMatch(/\/api\/videos\/vid-saved-1$/)
       expect(fetchMock.mock.calls[0][1]).toMatchObject({ method: 'DELETE', credentials: 'include' })
+    })
+  })
+
+  describe('promoteJobOutput', () => {
+    it('posts jobType and id to /api/videos/from-job with credentials and returns VideoResponse', async () => {
+      const promoted: VideoResponse = {
+        id: 'vid-promoted-1',
+        fileName: 'clip_cut.mp4',
+        contentType: 'video/mp4',
+        sizeBytes: 1024,
+        durationSeconds: 10,
+        resolution: { width: 1280, height: 720 },
+        codec: 'h264',
+        status: 'Ready',
+        createdAt: '2026-12-13T10:00:00Z',
+        expiresAt: '2026-12-15T10:00:00Z',
+      }
+      const fetchMock = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 201,
+        json: () => Promise.resolve(promoted),
+      })
+      vi.stubGlobal('fetch', fetchMock)
+
+      const result = await promoteJobOutput('cut', 'cut-job-1')
+      expect(result).toEqual(promoted)
+      expect(fetchMock.mock.calls[0][0]).toMatch(/\/api\/videos\/from-job$/)
+      expect(fetchMock.mock.calls[0][1]).toMatchObject({
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jobType: 'cut', id: 'cut-job-1' }),
+      })
+    })
+
+    it('throws ApiError when server rejects promotion with 409', async () => {
+      const fetchMock = vi.fn().mockResolvedValue({
+        ok: false,
+        status: 409,
+        json: () => Promise.resolve({ error: 'Job is not Ready', code: 'CUT_JOB_NOT_READY' }),
+      })
+      vi.stubGlobal('fetch', fetchMock)
+
+      await expect(promoteJobOutput('cut', 'cut-job-pending')).rejects.toMatchObject({
+        message: 'Job is not Ready',
+        code: 'CUT_JOB_NOT_READY',
+      })
     })
   })
 })
