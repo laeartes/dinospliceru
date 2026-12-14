@@ -24,7 +24,7 @@ public class VideoCleanupWorker(
                 {
                     await CleanupExpiredVideosAsync(stoppingToken);
                 }
-                catch (Exception ex) when (ex is not OperationCanceledException)
+                catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
                 {
                     logger.LogError(ex, "Expired video cleanup failed");
                 }
@@ -58,7 +58,7 @@ public class VideoCleanupWorker(
                     logger.LogInformation("Skipped expired video {VideoId}: {Result}", videoId, result);
                 }
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
             {
                 logger.LogWarning(ex, "Could not delete expired video {VideoId}", videoId);
             }
