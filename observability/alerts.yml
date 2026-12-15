@@ -1,0 +1,54 @@
+groups:
+  - name: dinosplicer-alerts
+    interval: 15s
+    rules:
+      - alert: DinoSplicerApiDown
+        expr: up{job="dinosplicer-api"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "DinoSplicer API is down"
+          description: "Prometheus has been unable to scrape the DinoSplicer API /metrics endpoint for more than 1 minute."
+
+      - alert: HighFfmpegJobFailureRate
+        expr: |
+          (
+            sum(rate(dinosplicer_jobs_failed_total[5m]))
+            /
+            clamp_min(sum(rate(dinosplicer_jobs_started_total[5m])), 1e-9)
+          ) > 0.25
+          and sum(increase(dinosplicer_jobs_started_total[5m])) >= 3
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High FFmpeg job failure rate"
+          description: "More than 25% of background FFmpeg jobs have failed over the last 5 minutes."
+
+      - alert: SlowFfmpegProcessing
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le, job_type) (rate(dinosplicer_jobs_duration_seconds_bucket[5m]))
+          ) > 60
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Slow FFmpeg processing detected ({{ $labels.job_type }})"
+          description: "p95 FFmpeg processing duration for job type {{ $labels.job_type }} has exceeded 60 seconds for 5 minutes."
+
+      - alert: HighHttp5xxErrorRate
+        expr: |
+          (
+            sum(rate(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[5m]))
+            /
+            clamp_min(sum(rate(http_server_request_duration_seconds_count[5m])), 1e-9)
+          ) > 0.05
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High HTTP 5xx error rate"
+          description: "More than 5% of HTTP requests returned 5xx responses over the last 5 minutes."
