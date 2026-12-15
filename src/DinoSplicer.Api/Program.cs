@@ -2,6 +2,7 @@ using DinoSplicer.Api.Data;
 using DinoSplicer.Api.Exceptions;
 using DinoSplicer.Api.Middleware;
 using DinoSplicer.Api.Models;
+using DinoSplicer.Api.Observability;
 using DinoSplicer.Api.Services;
 
 using FFMpegCore;
@@ -95,6 +96,9 @@ builder.Services.AddScoped<ISessionContext, HttpContextSessionContext>();
 
 builder.Services.AddExceptionHandler<DomainExceptionHandler>();
 
+builder.Services.AddHealthChecks()
+    .AddCheck<DatabaseHealthCheck>(DatabaseHealthCheck.Name);
+
 // Local development CORS policy (Vite frontend)
 if (builder.Environment.IsDevelopment())
 {
@@ -144,6 +148,7 @@ app.UseStatusCodePages(async statusCodeContext =>
 app.UseHttpsRedirection();
 app.UseMiddleware<SessionCookieMiddleware>();
 app.UseAuthorization();
+app.MapHealthChecks("/health");
 app.MapControllers();
 
 app.Run();
