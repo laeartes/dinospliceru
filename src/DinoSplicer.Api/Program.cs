@@ -127,7 +127,8 @@ builder.Services.AddOpenTelemetry()
         )
         .AddPrometheusExporter())
     .WithTracing(tracing => tracing
-        .AddAspNetCoreInstrumentation());
+        .AddAspNetCoreInstrumentation()
+        .AddSource(DinoSplicerTelemetry.WorkerActivitySourceName));
 
 // Local development CORS policy (Vite frontend)
 if (builder.Environment.IsDevelopment())

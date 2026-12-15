@@ -91,6 +91,15 @@ public class CompressionProcessingWorker(
         job.Status = CompressionJobStatus.Processing;
         await db.SaveChangesAsync(cancellationToken);
 
+        using Activity? activity = DinoSplicerTelemetry.StartWorkerActivity(
+            "ProcessCompressionJob",
+            DinoSplicerMetrics.CompressionJobType,
+            video.Id,
+            job.Id
+        );
+        using IDisposable? logScope = DinoSplicerTelemetry.BeginWorkerLogScope(logger, video.Id, job.Id, activity);
+
+        logger.LogInformation("Started compression job {JobId} for video {VideoId}", job.Id, video.Id);
         metrics.RecordJobStarted(DinoSplicerMetrics.CompressionJobType);
         long startedAt = Stopwatch.GetTimestamp();
 
@@ -132,7 +141,9 @@ public class CompressionProcessingWorker(
             job.OutputDurationSeconds = result.DurationSeconds;
             job.OutputSizeBytes = result.SizeBytes;
             job.Status = CompressionJobStatus.Ready;
+            activity?.SetStatus(ActivityStatusCode.Ok);
             metrics.RecordJobCompleted(DinoSplicerMetrics.CompressionJobType, Stopwatch.GetElapsedTime(startedAt).TotalSeconds);
+            logger.LogInformation("Completed compression job {JobId} for video {VideoId}", job.Id, video.Id);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -142,12 +153,14 @@ public class CompressionProcessingWorker(
         catch (MediaProcessingException ex)
         {
             logger.LogWarning(ex, "Compression failed for job {JobId}", jobId);
+            DinoSplicerTelemetry.RecordActivityException(activity, ex);
             metrics.RecordJobFailed(DinoSplicerMetrics.CompressionJobType, Stopwatch.GetElapsedTime(startedAt).TotalSeconds);
             await MarkFailedAsync(job, ex.Message, outputDirectory, fileSystem);
         }
         catch (Exception ex)
         {
             logger.LogError(ex, "Unexpected error while compressing job {JobId}", jobId);
+            DinoSplicerTelemetry.RecordActivityException(activity, ex);
             metrics.RecordJobFailed(DinoSplicerMetrics.CompressionJobType, Stopwatch.GetElapsedTime(startedAt).TotalSeconds);
             await MarkFailedAsync(job, GenericFailureMessage, outputDirectory, fileSystem);
         }

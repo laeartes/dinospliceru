@@ -70,6 +70,14 @@ public class VideoProcessingWorker(
         video.Status = VideoStatus.Processing;
         await db.SaveChangesAsync(cancellationToken);
 
+        using Activity? activity = DinoSplicerTelemetry.StartWorkerActivity(
+            "ProcessVideoMetadata",
+            DinoSplicerMetrics.MetadataJobType,
+            video.Id
+        );
+        using IDisposable? logScope = DinoSplicerTelemetry.BeginWorkerLogScope(logger, video.Id, video.Id, activity);
+
+        logger.LogInformation("Started metadata extraction for video {VideoId}", video.Id);
         metrics.RecordJobStarted(DinoSplicerMetrics.MetadataJobType);
         long startedAt = Stopwatch.GetTimestamp();
 
@@ -88,7 +96,9 @@ public class VideoProcessingWorker(
             video.Resolution = metadata.Resolution;
             video.Codec = metadata.Codec;
             video.Status = VideoStatus.Ready;
+            activity?.SetStatus(ActivityStatusCode.Ok);
             metrics.RecordJobCompleted(DinoSplicerMetrics.MetadataJobType, Stopwatch.GetElapsedTime(startedAt).TotalSeconds);
+            logger.LogInformation("Completed metadata extraction for video {VideoId}", video.Id);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -100,6 +110,7 @@ public class VideoProcessingWorker(
         {
             logger.LogWarning(ex, "Metadata extraction failed for video {VideoId}", videoId);
             video.Status = VideoStatus.Failed;
+            DinoSplicerTelemetry.RecordActivityException(activity, ex);
             metrics.RecordJobFailed(DinoSplicerMetrics.MetadataJobType, Stopwatch.GetElapsedTime(startedAt).TotalSeconds);
         }
 

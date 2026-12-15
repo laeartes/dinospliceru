@@ -99,6 +99,15 @@ public class SpliceProcessingWorker(
         job.Status = SpliceJobStatus.Processing;
         await db.SaveChangesAsync(cancellationToken);
 
+        using Activity? activity = DinoSplicerTelemetry.StartWorkerActivity(
+            "ProcessSpliceJob",
+            DinoSplicerMetrics.SpliceJobType,
+            video.Id,
+            job.Id
+        );
+        using IDisposable? logScope = DinoSplicerTelemetry.BeginWorkerLogScope(logger, video.Id, job.Id, activity);
+
+        logger.LogInformation("Started splice job {JobId} for video {VideoId}", job.Id, video.Id);
         metrics.RecordJobStarted(DinoSplicerMetrics.SpliceJobType);
         long startedAt = Stopwatch.GetTimestamp();
 
@@ -132,7 +141,9 @@ public class SpliceProcessingWorker(
             }
 
             job.Status = SpliceJobStatus.Ready;
+            activity?.SetStatus(ActivityStatusCode.Ok);
             metrics.RecordJobCompleted(DinoSplicerMetrics.SpliceJobType, Stopwatch.GetElapsedTime(startedAt).TotalSeconds);
+            logger.LogInformation("Completed splice job {JobId} for video {VideoId}", job.Id, video.Id);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -142,6 +153,7 @@ public class SpliceProcessingWorker(
         catch (Exception ex)
         {
             logger.LogWarning(ex, "Splicing failed for job {JobId}", jobId);
+            DinoSplicerTelemetry.RecordActivityException(activity, ex);
             metrics.RecordJobFailed(DinoSplicerMetrics.SpliceJobType, Stopwatch.GetElapsedTime(startedAt).TotalSeconds);
             job.Status = SpliceJobStatus.Failed;
             job.ErrorMessage = ex is MediaProcessingException ? ex.Message : "The video could not be spliced.";
