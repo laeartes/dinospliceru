@@ -103,11 +103,28 @@ builder.Services.AddExceptionHandler<DomainExceptionHandler>();
 builder.Services.AddHealthChecks()
     .AddCheck<DatabaseHealthCheck>(DatabaseHealthCheck.Name);
 
+builder.Services.AddSingleton<DinoSplicerMetrics>();
+
 builder.Services.AddOpenTelemetry()
     .ConfigureResource(resource => resource.AddService("DinoSplicer.Api"))
     .WithMetrics(metrics => metrics
         .AddAspNetCoreInstrumentation()
         .AddMeter("System.Runtime")
+        .AddMeter(DinoSplicerMetrics.MeterName)
+        .AddView(
+            "dinosplicer.jobs.duration",
+            new ExplicitBucketHistogramConfiguration
+            {
+                Boundaries = [0.1, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300, 600],
+            }
+        )
+        .AddView(
+            "dinosplicer.upload.size",
+            new ExplicitBucketHistogramConfiguration
+            {
+                Boundaries = [65_536, 1_048_576, 10_485_760, 52_428_800, 104_857_600, 262_144_000, 524_288_000],
+            }
+        )
         .AddPrometheusExporter())
     .WithTracing(tracing => tracing
         .AddAspNetCoreInstrumentation());

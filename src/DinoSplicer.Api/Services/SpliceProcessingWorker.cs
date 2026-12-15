@@ -1,6 +1,9 @@
+using System.Diagnostics;
+
 using DinoSplicer.Api.Data;
 using DinoSplicer.Api.Exceptions;
 using DinoSplicer.Api.Models;
+using DinoSplicer.Api.Observability;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -11,7 +14,8 @@ public class SpliceProcessingWorker(
     IBackgroundJobQueue<SpliceJob> queue,
     IServiceScopeFactory scopeFactory,
     ILogger<SpliceProcessingWorker> logger,
-    IVideoAccessCoordinator accessCoordinator
+    IVideoAccessCoordinator accessCoordinator,
+    DinoSplicerMetrics metrics
 ) : BackgroundService
 {
     // Segments are stored under <storage>/splices/<job id>/
@@ -95,6 +99,9 @@ public class SpliceProcessingWorker(
         job.Status = SpliceJobStatus.Processing;
         await db.SaveChangesAsync(cancellationToken);
 
+        metrics.RecordJobStarted(DinoSplicerMetrics.SpliceJobType);
+        long startedAt = Stopwatch.GetTimestamp();
+
         string storageDirectory = Path.GetFullPath(options.StoragePath, environment.ContentRootPath);
         string outputDirectory = GetOutputDirectory(storageDirectory, job.Id);
 
@@ -125,6 +132,7 @@ public class SpliceProcessingWorker(
             }
 
             job.Status = SpliceJobStatus.Ready;
+            metrics.RecordJobCompleted(DinoSplicerMetrics.SpliceJobType, Stopwatch.GetElapsedTime(startedAt).TotalSeconds);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -134,10 +142,12 @@ public class SpliceProcessingWorker(
         catch (Exception ex)
         {
             logger.LogWarning(ex, "Splicing failed for job {JobId}", jobId);
+            metrics.RecordJobFailed(DinoSplicerMetrics.SpliceJobType, Stopwatch.GetElapsedTime(startedAt).TotalSeconds);
             job.Status = SpliceJobStatus.Failed;
             job.ErrorMessage = ex is MediaProcessingException ? ex.Message : "The video could not be spliced.";
 
             await fileSystem.DeleteDirectoryRecursiveAsync(outputDirectory, CancellationToken.None);
+            metrics.RecordCleanupDeletion(DinoSplicerMetrics.FailedJobCleanupReason);
         }
 
         await db.SaveChangesAsync(CancellationToken.None);

@@ -1,6 +1,7 @@
 using DinoSplicer.Api.Data;
 using DinoSplicer.Api.Exceptions;
 using DinoSplicer.Api.Models;
+using DinoSplicer.Api.Observability;
 using DinoSplicer.Api.Services;
 
 using FluentAssertions;
@@ -349,6 +350,7 @@ public class CompressionProcessingWorkerTests(VideoApiFactory factory) : IClassF
             accessCoordinator ?? new VideoAccessCoordinator(),
             progressTracker ?? new JobProgressTracker(),
             scopeFactory,
+            factory.Services.GetRequiredService<DinoSplicerMetrics>(),
             NullLogger<CompressionProcessingWorker>.Instance
         );
     }

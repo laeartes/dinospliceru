@@ -1,6 +1,9 @@
+using System.Diagnostics;
+
 using DinoSplicer.Api.Data;
 using DinoSplicer.Api.Exceptions;
 using DinoSplicer.Api.Models;
+using DinoSplicer.Api.Observability;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -12,6 +15,7 @@ public class CompressionProcessingWorker(
     IVideoAccessCoordinator accessCoordinator,
     IJobProgressTracker progressTracker,
     IServiceScopeFactory scopeFactory,
+    DinoSplicerMetrics metrics,
     ILogger<CompressionProcessingWorker> logger
 ) : BackgroundService
 {
@@ -87,6 +91,9 @@ public class CompressionProcessingWorker(
         job.Status = CompressionJobStatus.Processing;
         await db.SaveChangesAsync(cancellationToken);
 
+        metrics.RecordJobStarted(DinoSplicerMetrics.CompressionJobType);
+        long startedAt = Stopwatch.GetTimestamp();
+
         string storageDirectory = Path.GetFullPath(options.StoragePath, environment.ContentRootPath);
         string sourcePath = Path.Combine(storageDirectory, video.FileName);
         string outputDirectory = CompressionJob.GetOutputDirectory(storageDirectory, job.Id);
@@ -125,6 +132,7 @@ public class CompressionProcessingWorker(
             job.OutputDurationSeconds = result.DurationSeconds;
             job.OutputSizeBytes = result.SizeBytes;
             job.Status = CompressionJobStatus.Ready;
+            metrics.RecordJobCompleted(DinoSplicerMetrics.CompressionJobType, Stopwatch.GetElapsedTime(startedAt).TotalSeconds);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -134,11 +142,13 @@ public class CompressionProcessingWorker(
         catch (MediaProcessingException ex)
         {
             logger.LogWarning(ex, "Compression failed for job {JobId}", jobId);
+            metrics.RecordJobFailed(DinoSplicerMetrics.CompressionJobType, Stopwatch.GetElapsedTime(startedAt).TotalSeconds);
             await MarkFailedAsync(job, ex.Message, outputDirectory, fileSystem);
         }
         catch (Exception ex)
         {
             logger.LogError(ex, "Unexpected error while compressing job {JobId}", jobId);
+            metrics.RecordJobFailed(DinoSplicerMetrics.CompressionJobType, Stopwatch.GetElapsedTime(startedAt).TotalSeconds);
             await MarkFailedAsync(job, GenericFailureMessage, outputDirectory, fileSystem);
         }
 
@@ -170,6 +180,7 @@ public class CompressionProcessingWorker(
         try
         {
             await fileSystem.DeleteDirectoryRecursiveAsync(outputDirectory, CancellationToken.None);
+            metrics.RecordCleanupDeletion(DinoSplicerMetrics.FailedJobCleanupReason);
         }
         catch (Exception cleanupEx)
         {

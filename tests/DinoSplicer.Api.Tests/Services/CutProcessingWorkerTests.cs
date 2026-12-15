@@ -1,6 +1,7 @@
 using DinoSplicer.Api.Data;
 using DinoSplicer.Api.Exceptions;
 using DinoSplicer.Api.Models;
+using DinoSplicer.Api.Observability;
 using DinoSplicer.Api.Services;
 
 using FluentAssertions;
@@ -295,6 +296,7 @@ public class CutProcessingWorkerTests(VideoApiFactory factory) : IClassFixture<V
             accessCoordinator ?? new VideoAccessCoordinator(),
             progressTracker ?? new JobProgressTracker(),
             scopeFactory,
+            factory.Services.GetRequiredService<DinoSplicerMetrics>(),
             NullLogger<CutProcessingWorker>.Instance
         );
     }
