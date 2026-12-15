@@ -1,5 +1,6 @@
 using DinoSplicer.Api.Data;
 using DinoSplicer.Api.Models;
+using DinoSplicer.Api.Observability;
 using DinoSplicer.Api.Services;
 
 using FluentAssertions;
@@ -202,7 +203,8 @@ public class SpliceProcessingWorkerTests(VideoApiFactory factory) : IClassFixtur
             queue ?? new BackgroundJobQueue<SpliceJob>(),
             scopeFactory,
             NullLogger<SpliceProcessingWorker>.Instance,
-            accessCoordinator ?? new VideoAccessCoordinator()
+            accessCoordinator ?? new VideoAccessCoordinator(),
+            factory.Services.GetRequiredService<DinoSplicerMetrics>()
         );
     }
 

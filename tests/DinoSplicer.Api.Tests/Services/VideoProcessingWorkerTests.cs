@@ -1,5 +1,6 @@
 using DinoSplicer.Api.Data;
 using DinoSplicer.Api.Models;
+using DinoSplicer.Api.Observability;
 using DinoSplicer.Api.Services;
 
 using FluentAssertions;
@@ -53,7 +54,8 @@ public class VideoProcessingWorkerTests(WorkerlessVideoApiFactory factory) : ICl
         }
 
         ILogger<VideoProcessingWorker> logger = NullLogger<VideoProcessingWorker>.Instance;
-        return new VideoProcessingWorker(queue, scopeFactory, logger, accessCoordinator ?? new VideoAccessCoordinator());
+        DinoSplicerMetrics metrics = factory.Services.GetRequiredService<DinoSplicerMetrics>();
+        return new VideoProcessingWorker(queue, scopeFactory, logger, accessCoordinator ?? new VideoAccessCoordinator(), metrics);
     }
 
     private static async Task<List<Guid>> DequeueAsync(IBackgroundJobQueue<Video> queue, int count)

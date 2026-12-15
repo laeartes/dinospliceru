@@ -4,6 +4,7 @@ using DinoSplicer.Api.Data;
 using DinoSplicer.Api.Exceptions;
 using DinoSplicer.Api.Extensions;
 using DinoSplicer.Api.Models;
+using DinoSplicer.Api.Observability;
 using DinoSplicer.Api.Services;
 
 using Microsoft.AspNetCore.Mvc;
@@ -25,6 +26,7 @@ public class VideoController(
     ISessionContext sessionContext,
     IContentTypeProvider contentTypeProvider,
     IVideoMetadataExtractor metadataExtractor,
+    DinoSplicerMetrics metrics,
     ILogger<VideoController> logger
 ) : ApiControllerBase
 
@@ -134,6 +136,8 @@ public class VideoController(
             await fileSystem.DeleteFileIfExistsAsync(fullPath, CancellationToken.None);
             throw;
         }
+
+        metrics.RecordUploadSize(video.SizeBytes);
 
         await processingQueue.EnqueueAsync(video.Id, CancellationToken.None);
 
@@ -378,6 +382,8 @@ public class VideoController(
                 string outputDirectory = CompressionJob.GetOutputDirectory(storageDirectory, job.Id);
                 await fileSystem.DeleteDirectoryRecursiveAsync(outputDirectory, CancellationToken.None);
             }
+
+            metrics.RecordCleanupDeletion(DinoSplicerMetrics.UserDeleteReason);
 
             return NoContent();
         }

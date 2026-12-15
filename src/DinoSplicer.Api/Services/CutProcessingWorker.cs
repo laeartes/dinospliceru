@@ -1,6 +1,9 @@
+using System.Diagnostics;
+
 using DinoSplicer.Api.Data;
 using DinoSplicer.Api.Exceptions;
 using DinoSplicer.Api.Models;
+using DinoSplicer.Api.Observability;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -12,6 +15,7 @@ public class CutProcessingWorker(
     IVideoAccessCoordinator accessCoordinator,
     IJobProgressTracker progressTracker,
     IServiceScopeFactory scopeFactory,
+    DinoSplicerMetrics metrics,
     ILogger<CutProcessingWorker> logger
 ) : BackgroundService
 {
@@ -85,6 +89,18 @@ public class CutProcessingWorker(
         job.Status = CutJobStatus.Processing;
         await db.SaveChangesAsync(cancellationToken);
 
+        using Activity? activity = DinoSplicerTelemetry.StartWorkerActivity(
+            "ProcessCutJob",
+            DinoSplicerMetrics.CutJobType,
+            video.Id,
+            job.Id
+        );
+        using IDisposable? logScope = DinoSplicerTelemetry.BeginWorkerLogScope(logger, video.Id, job.Id, activity);
+
+        logger.LogInformation("Started cut job {JobId} for video {VideoId}", job.Id, video.Id);
+        metrics.RecordJobStarted(DinoSplicerMetrics.CutJobType);
+        long startedAt = Stopwatch.GetTimestamp();
+
         string storageDirectory = Path.GetFullPath(options.StoragePath, environment.ContentRootPath);
         string sourcePath = Path.Combine(storageDirectory, video.FileName);
         string outputDirectory = CutJob.GetOutputDirectory(storageDirectory, job.Id);
@@ -108,6 +124,9 @@ public class CutProcessingWorker(
             job.OutputDurationSeconds = result.DurationSeconds;
             job.OutputSizeBytes = result.SizeBytes;
             job.Status = CutJobStatus.Ready;
+            activity?.SetStatus(ActivityStatusCode.Ok);
+            metrics.RecordJobCompleted(DinoSplicerMetrics.CutJobType, Stopwatch.GetElapsedTime(startedAt).TotalSeconds);
+            logger.LogInformation("Completed cut job {JobId} for video {VideoId}", job.Id, video.Id);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -117,11 +136,15 @@ public class CutProcessingWorker(
         catch (MediaProcessingException ex)
         {
             logger.LogWarning(ex, "Cutting failed for job {JobId}", jobId);
+            DinoSplicerTelemetry.RecordActivityException(activity, ex);
+            metrics.RecordJobFailed(DinoSplicerMetrics.CutJobType, Stopwatch.GetElapsedTime(startedAt).TotalSeconds);
             await MarkFailedAsync(job, ex.Message, outputDirectory, fileSystem);
         }
         catch (Exception ex)
         {
             logger.LogError(ex, "Unexpected error while cutting job {JobId}", jobId);
+            DinoSplicerTelemetry.RecordActivityException(activity, ex);
+            metrics.RecordJobFailed(DinoSplicerMetrics.CutJobType, Stopwatch.GetElapsedTime(startedAt).TotalSeconds);
             await MarkFailedAsync(job, GenericFailureMessage, outputDirectory, fileSystem);
         }
 
@@ -149,6 +172,7 @@ public class CutProcessingWorker(
         try
         {
             await fileSystem.DeleteDirectoryRecursiveAsync(outputDirectory, CancellationToken.None);
+            metrics.RecordCleanupDeletion(DinoSplicerMetrics.FailedJobCleanupReason);
         }
         catch (Exception cleanupEx)
         {
