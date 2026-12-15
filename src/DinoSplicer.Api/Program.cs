@@ -14,6 +14,10 @@ using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
+using OpenTelemetry.Metrics;
+using OpenTelemetry.Resources;
+using OpenTelemetry.Trace;
+
 const long RequestOverheadBytes = 1024 * 1024;
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
@@ -99,6 +103,15 @@ builder.Services.AddExceptionHandler<DomainExceptionHandler>();
 builder.Services.AddHealthChecks()
     .AddCheck<DatabaseHealthCheck>(DatabaseHealthCheck.Name);
 
+builder.Services.AddOpenTelemetry()
+    .ConfigureResource(resource => resource.AddService("DinoSplicer.Api"))
+    .WithMetrics(metrics => metrics
+        .AddAspNetCoreInstrumentation()
+        .AddMeter("System.Runtime")
+        .AddPrometheusExporter())
+    .WithTracing(tracing => tracing
+        .AddAspNetCoreInstrumentation());
+
 // Local development CORS policy (Vite frontend)
 if (builder.Environment.IsDevelopment())
 {
@@ -149,6 +162,7 @@ app.UseHttpsRedirection();
 app.UseMiddleware<SessionCookieMiddleware>();
 app.UseAuthorization();
 app.MapHealthChecks("/health");
+app.MapPrometheusScrapingEndpoint();
 app.MapControllers();
 
 app.Run();
