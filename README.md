@@ -174,6 +174,9 @@ The backend exposes:
 - `GET http://localhost:5175/metrics` — OpenTelemetry HTTP, `.NET` runtime, and custom `DinoSplicer.Metrics` Prometheus metrics
 
 ```bash
+# Linux: let the Prometheus container reach the API
+dotnet run --project src/DinoSplicer.Api --urls http://0.0.0.0:5175
+
 # Start Prometheus (http://localhost:9090) and Grafana (http://localhost:3000, admin/admin)
 docker compose -f observability/docker-compose.yml up -d
 

@@ -98,7 +98,7 @@ groups:
               to: 0
             datasourceUid: prometheus
             model:
-              expr: sum(rate(dinosplicer_jobs_failed_total[5m])) / clamp_min(sum(rate(dinosplicer_jobs_started_total[5m])), 1e-9)
+              expr: (sum(rate(dinosplicer_jobs_failed_total[5m])) / clamp_min(sum(rate(dinosplicer_jobs_started_total[5m])), 1e-9)) and sum(increase(dinosplicer_jobs_started_total[5m])) >= 3
               instant: true
               intervalMs: 1000
               maxDataPoints: 43200

@@ -20,6 +20,7 @@ public sealed class DinoSplicerMetrics : IDisposable
 
     public const string UserDeleteReason = "user_delete";
     public const string FailedJobCleanupReason = "failed_job_cleanup";
+    public const string ExpiredReason = "expired";
 
     private readonly Meter _meter;
     private readonly Counter<long> _jobsStarted;
