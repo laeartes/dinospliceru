@@ -30,6 +30,12 @@ builder.Services.AddDbContext<AppDbContext>((serviceProvider, options) =>
 // Bind the "VideoUpload" section of appsettings.json to VideoUploadOptions
 builder.Services.AddOptions<VideoUploadOptions>().BindConfiguration(VideoUploadOptions.SectionName);
 
+// Bind the "VideoRetention" section; refuse to start with a zero or negative retention or interval
+builder.Services.AddOptions<VideoRetentionOptions>()
+    .BindConfiguration(VideoRetentionOptions.SectionName)
+    .ValidateDataAnnotations()
+    .ValidateOnStart();
+
 // Raise the built-in request limits so our own validation and its 400 runs first
 builder.Services.AddOptions<KestrelServerOptions>().Configure<IOptions<VideoUploadOptions>>((kestrel, upload) =>
     kestrel.Limits.MaxRequestBodySize = upload.Value.MaxFileSizeBytes + RequestOverheadBytes);
@@ -78,6 +84,8 @@ builder.Services.AddHostedService<CutProcessingWorker>();
 builder.Services.AddSingleton<ICompressionRequestValidator, CompressionRequestValidator>();
 builder.Services.AddSingleton<IVideoCompressor, FFMpegVideoCompressor>();
 builder.Services.AddHostedService<CompressionProcessingWorker>();
+builder.Services.AddScoped<IVideoDeletionService, VideoDeletionService>();
+builder.Services.AddHostedService<VideoCleanupWorker>();
 
 builder.Services.AddControllers().ConfigureApiBehaviorOptions(options =>
 {
