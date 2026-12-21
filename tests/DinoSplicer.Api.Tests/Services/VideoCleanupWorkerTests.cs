@@ -1,5 +1,6 @@
 using DinoSplicer.Api.Data;
 using DinoSplicer.Api.Models;
+using DinoSplicer.Api.Observability;
 using DinoSplicer.Api.Services;
 
 using FluentAssertions;
@@ -119,6 +120,7 @@ public class VideoCleanupWorkerTests(VideoApiFactory factory) : IClassFixture<Vi
         return new VideoCleanupWorker(
             factory.Services.GetRequiredService<IServiceScopeFactory>(),
             Options.Create(new VideoRetentionOptions()),
+            factory.Services.GetRequiredService<DinoSplicerMetrics>(),
             NullLogger<VideoCleanupWorker>.Instance
         );
     }

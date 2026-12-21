@@ -188,7 +188,7 @@ public class VideoController(
             ContentType = contentType,
             Status = VideoStatus.Ready,
             CreatedAt = now,
-            ExpiresAt = now.Add(Video.RetentionPeriod),
+            ExpiresAt = now.Add(retentionOptions.Value.RetentionPeriod),
         };
         video.FileName = $"{video.Id}{Path.GetExtension(source.OriginalFileName).ToLowerInvariant()}";
         string destinationPath = Path.Combine(storageDirectory, video.FileName);
@@ -301,6 +301,10 @@ public class VideoController(
         }
 
         VideoDeletionResult result = await deletionService.DeleteAsync(id, cancellationToken);
+        if (result == VideoDeletionResult.Deleted)
+        {
+            metrics.RecordCleanupDeletion(DinoSplicerMetrics.UserDeleteReason);
+        }
 
         return result switch
         {

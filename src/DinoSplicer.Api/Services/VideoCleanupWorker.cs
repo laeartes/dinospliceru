@@ -1,5 +1,6 @@
 using DinoSplicer.Api.Data;
 using DinoSplicer.Api.Models;
+using DinoSplicer.Api.Observability;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -9,6 +10,7 @@ namespace DinoSplicer.Api.Services;
 public class VideoCleanupWorker(
     IServiceScopeFactory scopeFactory,
     IOptions<VideoRetentionOptions> retentionOptions,
+    DinoSplicerMetrics metrics,
     ILogger<VideoCleanupWorker> logger
 ) : BackgroundService
 {
@@ -52,6 +54,7 @@ public class VideoCleanupWorker(
                 if (result == VideoDeletionResult.Deleted)
                 {
                     deletedCount++;
+                    metrics.RecordCleanupDeletion(DinoSplicerMetrics.ExpiredReason);
                 }
                 else
                 {
