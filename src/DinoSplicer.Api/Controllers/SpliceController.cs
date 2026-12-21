@@ -14,12 +14,22 @@ public class SpliceController(
     AppDbContext db,
     IBackgroundJobQueue<SpliceJob> spliceQueue,
     ISpliceRequestValidator validator,
+    IVideoAccessCoordinator accessCoordinator,
     ISessionContext sessionContext
 ) : ApiControllerBase
 {
     [HttpPost]
     public async Task<IActionResult> CreateSplice(Guid id, SpliceRequest request, CancellationToken cancellationToken)
     {
+        using IDisposable? lease = accessCoordinator.TryAcquireProcessingLease(id);
+        if (lease is null)
+        {
+            throw new ResourceConflictException(
+                "The video is currently being deleted and cannot be spliced.",
+                ApiErrorCodes.VideoProcessing
+            );
+        }
+
         DateTime now = DateTime.UtcNow;
         Guid sessionId = sessionContext.SessionId;
 

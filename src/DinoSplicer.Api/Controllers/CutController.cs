@@ -14,12 +14,22 @@ public class CutController(
     AppDbContext db,
     ICutRequestValidator validator,
     IBackgroundJobQueue<CutJob> cutQueue,
+    IVideoAccessCoordinator accessCoordinator,
     ISessionContext sessionContext
 ) : ApiControllerBase
 {
     [HttpPost]
     public async Task<IActionResult> CreateCut(Guid id, CutRequest request, CancellationToken cancellationToken)
     {
+        using IDisposable? lease = accessCoordinator.TryAcquireProcessingLease(id);
+        if (lease is null)
+        {
+            throw new ResourceConflictException(
+                "The video is currently being deleted and cannot be cut.",
+                ApiErrorCodes.VideoProcessing
+            );
+        }
+
         DateTime now = DateTime.UtcNow;
         Guid sessionId = sessionContext.SessionId;
 

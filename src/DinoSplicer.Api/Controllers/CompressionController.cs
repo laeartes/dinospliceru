@@ -14,12 +14,22 @@ public class CompressionController(
     AppDbContext db,
     ICompressionRequestValidator validator,
     IBackgroundJobQueue<CompressionJob> compressionQueue,
+    IVideoAccessCoordinator accessCoordinator,
     ISessionContext sessionContext
 ) : ApiControllerBase
 {
     [HttpPost]
     public async Task<IActionResult> CreateCompression(Guid id, CompressionRequest request, CancellationToken cancellationToken)
     {
+        using IDisposable? lease = accessCoordinator.TryAcquireProcessingLease(id);
+        if (lease is null)
+        {
+            throw new ResourceConflictException(
+                "The video is currently being deleted and cannot be compressed.",
+                ApiErrorCodes.VideoProcessing
+            );
+        }
+
         DateTime now = DateTime.UtcNow;
         Guid sessionId = sessionContext.SessionId;
 

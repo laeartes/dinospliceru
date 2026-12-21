@@ -36,9 +36,16 @@ public class SystemFileSystem : IFileSystem
     {
         return Task.Run(() =>
         {
-            if (File.Exists(filePath))
+            try
             {
-                File.Delete(filePath);
+                if (File.Exists(filePath))
+                {
+                    File.Delete(filePath);
+                }
+            }
+            catch (DirectoryNotFoundException)
+            {
+                // Parent directory was already removed concurrently
             }
         }, cancellationToken);
     }
@@ -47,9 +54,16 @@ public class SystemFileSystem : IFileSystem
     {
         return Task.Run(() =>
         {
-            if (Directory.Exists(directoryPath))
+            try
             {
-                Directory.Delete(directoryPath, recursive: true);
+                if (Directory.Exists(directoryPath))
+                {
+                    Directory.Delete(directoryPath, recursive: true);
+                }
+            }
+            catch (DirectoryNotFoundException)
+            {
+                // Directory was already removed concurrently
             }
         }, cancellationToken);
     }
@@ -58,9 +72,20 @@ public class SystemFileSystem : IFileSystem
     {
         return Task.Run(() =>
         {
-            if (Directory.Exists(directoryPath) && !Directory.EnumerateFileSystemEntries(directoryPath).Any())
+            try
             {
-                Directory.Delete(directoryPath, recursive: false);
+                if (Directory.Exists(directoryPath) && !Directory.EnumerateFileSystemEntries(directoryPath).Any())
+                {
+                    Directory.Delete(directoryPath, recursive: false);
+                }
+            }
+            catch (DirectoryNotFoundException)
+            {
+                // Directory was already removed concurrently
+            }
+            catch (IOException) when (Directory.Exists(directoryPath) && Directory.EnumerateFileSystemEntries(directoryPath).Any())
+            {
+                // Directory became non-empty between the check and Delete
             }
         }, cancellationToken);
     }
@@ -72,13 +97,31 @@ public class SystemFileSystem : IFileSystem
 
     public Task<bool> DirectoryHasEntriesAsync(string directoryPath, CancellationToken cancellationToken = default)
     {
-        return Task.Run(() => Directory.Exists(directoryPath) && Directory.EnumerateFileSystemEntries(directoryPath).Any(), cancellationToken);
+        return Task.Run(() =>
+        {
+            try
+            {
+                return Directory.Exists(directoryPath) && Directory.EnumerateFileSystemEntries(directoryPath).Any();
+            }
+            catch (DirectoryNotFoundException)
+            {
+                return false;
+            }
+        }, cancellationToken);
     }
 
     public Task<IReadOnlyList<string>> EnumerateFilesAsync(string directoryPath, string searchPattern, CancellationToken cancellationToken = default)
     {
         return Task.Run<IReadOnlyList<string>>(() =>
-            Directory.Exists(directoryPath) ? [.. Directory.EnumerateFiles(directoryPath, searchPattern)] : [],
-            cancellationToken);
+        {
+            try
+            {
+                return Directory.Exists(directoryPath) ? [.. Directory.EnumerateFiles(directoryPath, searchPattern)] : [];
+            }
+            catch (DirectoryNotFoundException)
+            {
+                return [];
+            }
+        }, cancellationToken);
     }
 }

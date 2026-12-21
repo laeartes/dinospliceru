@@ -23,6 +23,7 @@ public class VideoController(
     IWebHostEnvironment environment,
     IBackgroundJobQueue<Video> processingQueue,
     IVideoDeletionService deletionService,
+    IVideoAccessCoordinator accessCoordinator,
     IFileSystem fileSystem,
     ISessionContext sessionContext,
     IContentTypeProvider contentTypeProvider,
@@ -164,6 +165,15 @@ public class VideoController(
         Guid sessionId = sessionContext.SessionId;
         PromotedJobSource source = await ResolvePromotedJobSourceAsync(request, sessionId, now, cancellationToken);
 
+        using IDisposable? lease = accessCoordinator.TryAcquireProcessingLease(source.SourceVideoId);
+        if (lease is null)
+        {
+            throw new ResourceConflictException(
+                "The source video is currently being deleted and its output cannot be promoted.",
+                ApiErrorCodes.VideoProcessing
+            );
+        }
+
         string storageDirectory = Path.GetFullPath(_options.StoragePath, environment.ContentRootPath);
         string sourceFullPath = Path.Combine(storageDirectory, source.RelativeStoragePath);
         if (!await fileSystem.FileExistsAsync(sourceFullPath, cancellationToken))
@@ -202,6 +212,14 @@ public class VideoController(
 
             db.Videos.Add(video);
             await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            await fileSystem.DeleteFileIfExistsAsync(destinationPath, CancellationToken.None);
+            throw new ResourceNotFoundException(
+                "The output file for this job no longer exists on the server.",
+                source.MissingFileErrorCode
+            );
         }
         catch (Exception ex) when (ex is Microsoft.EntityFrameworkCore.DbUpdateException
                                 or Npgsql.NpgsqlException
@@ -382,6 +400,7 @@ public class VideoController(
         }
 
         return new PromotedJobSource(
+            job.SourceVideoId,
             job.OutputStoragePath,
             job.OutputFileName,
             job.OutputDurationSeconds,
@@ -428,6 +447,7 @@ public class VideoController(
             : job.SourceVideo!.Resolution;
 
         return new PromotedJobSource(
+            job.SourceVideoId,
             job.OutputStoragePath,
             job.OutputFileName,
             job.OutputDurationSeconds,
@@ -475,6 +495,7 @@ public class VideoController(
         }
 
         return new PromotedJobSource(
+            output.SpliceJob.SourceVideoId,
             output.StoragePath,
             output.FileName,
             output.DurationSeconds,
@@ -526,6 +547,7 @@ public class VideoController(
     }
 
     private sealed record PromotedJobSource(
+        Guid SourceVideoId,
         string RelativeStoragePath,
         string OriginalFileName,
         double? FallbackDurationSeconds,
