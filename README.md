@@ -166,3 +166,22 @@ dotnet ef migrations add <MigrationName> --project src/DinoSplicer.Api --startup
 ```
 
 **Note:** all contributors should use `postgres:18-alpine` for local development, to match what the integration tests use
+
+### Observability (Prometheus & Grafana)
+
+The backend exposes:
+- `GET http://localhost:5175/health` — API + PostgreSQL connectivity health check (`200 Healthy` / `503 Unhealthy`)
+- `GET http://localhost:5175/metrics` — OpenTelemetry HTTP, `.NET` runtime, and custom `DinoSplicer.Metrics` Prometheus metrics
+
+```bash
+# Linux: let the Prometheus container reach the API
+dotnet run --project src/DinoSplicer.Api --urls http://0.0.0.0:5175
+
+# Start Prometheus (http://localhost:9090) and Grafana (http://localhost:3000, admin/admin)
+docker compose -f observability/docker-compose.yml up -d
+
+# Stop the observability stack
+docker compose -f observability/docker-compose.yml down
+```
+
+Grafana automatically provisions the Prometheus datasource, the **DinoSplicer Observability** dashboard, and alert rules from `observability/`.
