@@ -139,4 +139,84 @@ describe('useCutJob', () => {
     expect(capturedSignal?.aborted).toBe(true)
     expect(result.current.cutState.status).toBe('idle')
   })
+
+  it('ignores startCut when videoId is null and resets when videoId changes', async () => {
+    const startSpy = vi.spyOn(cutApi, 'startCut').mockResolvedValue({
+      ...baseJob,
+      status: 'Ready',
+      progressPercent: 100,
+    })
+
+    const { result, rerender } = renderHook(({ id }: { id: string | null }) => useCutJob(id), {
+      initialProps: { id: null as string | null },
+    })
+
+    await act(async () => {
+      await result.current.startCut({ startSeconds: 1, endSeconds: 5, mode: 'FastCopy' })
+    })
+    expect(startSpy).not.toHaveBeenCalled()
+
+    rerender({ id: 'vid-1' })
+    await act(async () => {
+      await result.current.startCut({ startSeconds: 1, endSeconds: 5, mode: 'FastCopy' })
+    })
+    expect(result.current.cutState.status).toBe('ready')
+
+    rerender({ id: 'vid-2' })
+    expect(result.current.cutState.status).toBe('idle')
+  })
+
+  it('handles immediate Failed response, start errors, and retry()', async () => {
+    const startSpy = vi
+      .spyOn(cutApi, 'startCut')
+      .mockResolvedValueOnce({ ...baseJob, status: 'Failed', progressPercent: null, error: null })
+      .mockRejectedValueOnce(new Error('Server offline'))
+      .mockResolvedValueOnce({ ...baseJob, status: 'Ready', progressPercent: 100 })
+
+    const { result } = renderHook(() => useCutJob('vid-1'))
+
+    await act(async () => {
+      await result.current.startCut({ startSeconds: 1, endSeconds: 5, mode: 'FastCopy' })
+    })
+    expect(result.current.cutState.status).toBe('failed')
+    if (result.current.cutState.status === 'failed') {
+      expect(result.current.cutState.error).toBe('Cut job failed on the server')
+    }
+
+    await act(async () => {
+      await result.current.startCut({ startSeconds: 1, endSeconds: 5, mode: 'FastCopy' })
+    })
+    expect(result.current.cutState.status).toBe('error')
+
+    await act(async () => {
+      result.current.retry()
+      await Promise.resolve()
+    })
+    expect(startSpy).toHaveBeenCalledTimes(3)
+    expect(result.current.cutState.status).toBe('ready')
+  })
+
+  it('surfaces timeout error when polling exceeds maximum timeout', async () => {
+    vi.spyOn(cutApi, 'startCut').mockResolvedValue(baseJob)
+    vi.spyOn(cutApi, 'getCutJob').mockResolvedValue({
+      ...baseJob,
+      status: 'Processing',
+      progressPercent: 10,
+    })
+
+    const { result } = renderHook(() => useCutJob('vid-1'))
+
+    await act(async () => {
+      await result.current.startCut({ startSeconds: 1, endSeconds: 5, mode: 'FastCopy' })
+    })
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300_000)
+    })
+
+    expect(result.current.cutState.status).toBe('error')
+    if (result.current.cutState.status === 'error') {
+      expect(result.current.cutState.code).toBe('REQUEST_TIMEOUT')
+    }
+  })
 })

@@ -112,4 +112,103 @@ describe('useCompressionJob', () => {
     expect(capturedSignal?.aborted).toBe(true)
     expect(result.current.compressionState.status).toBe('idle')
   })
+
+  it('ignores startCompression when videoId is null and resets when videoId changes', async () => {
+    const startSpy = vi.spyOn(compressionApi, 'startCompression').mockResolvedValue({
+      ...baseJob,
+      status: 'Ready',
+      progressPercent: 100,
+    })
+
+    const { result, rerender } = renderHook(({ id }: { id: string | null }) => useCompressionJob(id), {
+      initialProps: { id: null as string | null },
+    })
+
+    await act(async () => {
+      await result.current.startCompression(sampleRequest)
+    })
+    expect(startSpy).not.toHaveBeenCalled()
+    expect(result.current.compressionState.status).toBe('idle')
+
+    rerender({ id: 'vid-1' })
+    await act(async () => {
+      await result.current.startCompression(sampleRequest)
+    })
+    expect(result.current.compressionState.status).toBe('ready')
+
+    rerender({ id: 'vid-2' })
+    expect(result.current.compressionState.status).toBe('idle')
+  })
+
+  it('handles immediate Failed response, start errors, and retry()', async () => {
+    const startSpy = vi
+      .spyOn(compressionApi, 'startCompression')
+      .mockResolvedValueOnce({ ...baseJob, status: 'Failed', progressPercent: null, error: null })
+      .mockRejectedValueOnce(new Error('Network down'))
+      .mockResolvedValueOnce({ ...baseJob, status: 'Ready', progressPercent: 100 })
+
+    const { result } = renderHook(() => useCompressionJob('vid-1'))
+
+    await act(async () => {
+      await result.current.startCompression(sampleRequest)
+    })
+    expect(result.current.compressionState.status).toBe('failed')
+    if (result.current.compressionState.status === 'failed') {
+      expect(result.current.compressionState.error).toBe('Compression job failed on the server')
+    }
+
+    await act(async () => {
+      await result.current.startCompression(sampleRequest)
+    })
+    expect(result.current.compressionState.status).toBe('error')
+
+    await act(async () => {
+      result.current.retry()
+      await Promise.resolve()
+    })
+    expect(startSpy).toHaveBeenCalledTimes(3)
+    expect(result.current.compressionState.status).toBe('ready')
+  })
+
+  it('retries transient poll errors and surfaces error after 3 consecutive failures', async () => {
+    vi.spyOn(compressionApi, 'startCompression').mockResolvedValue(baseJob)
+    vi.spyOn(compressionApi, 'getCompressionJob').mockRejectedValue(new TypeError('Network failure'))
+
+    const { result } = renderHook(() => useCompressionJob('vid-1'))
+
+    await act(async () => {
+      await result.current.startCompression(sampleRequest)
+    })
+    expect(result.current.compressionState.status).toBe('polling')
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000)
+      await vi.advanceTimersByTimeAsync(1000)
+    })
+    expect(result.current.compressionState.status).toBe('error')
+  })
+
+  it('surfaces timeout error when polling exceeds maximum timeout', async () => {
+    vi.spyOn(compressionApi, 'startCompression').mockResolvedValue(baseJob)
+    vi.spyOn(compressionApi, 'getCompressionJob').mockResolvedValue({
+      ...baseJob,
+      status: 'Processing',
+      progressPercent: 10,
+    })
+
+    const { result } = renderHook(() => useCompressionJob('vid-1'))
+
+    await act(async () => {
+      await result.current.startCompression(sampleRequest)
+    })
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(600_000)
+    })
+
+    expect(result.current.compressionState.status).toBe('error')
+    if (result.current.compressionState.status === 'error') {
+      expect(result.current.compressionState.code).toBe('REQUEST_TIMEOUT')
+    }
+  })
 })
