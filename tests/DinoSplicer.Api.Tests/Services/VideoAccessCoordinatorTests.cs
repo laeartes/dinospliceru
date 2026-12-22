@@ -169,4 +169,20 @@ public class VideoAccessCoordinatorTests
         coordinator.TryAcquireDelete(videoId).Should().BeTrue();
         coordinator.CompleteDelete(videoId);
     }
+
+    [Fact]
+    public void CompleteDelete_WhenNoDeleteActiveOrCalledRepeatedly_IsIdempotent()
+    {
+        VideoAccessCoordinator coordinator = new();
+        Guid videoId = Guid.NewGuid();
+
+        coordinator.CompleteDelete(videoId);
+
+        coordinator.TryAcquireDelete(videoId).Should().BeTrue();
+        coordinator.CompleteDelete(videoId);
+        coordinator.CompleteDelete(videoId);
+
+        using IDisposable? lease = coordinator.TryAcquireProcessingLease(videoId);
+        lease.Should().NotBeNull();
+    }
 }

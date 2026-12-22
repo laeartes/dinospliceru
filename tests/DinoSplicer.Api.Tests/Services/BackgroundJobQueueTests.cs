@@ -130,6 +130,52 @@ public class BackgroundJobQueueTests
         await act.Should().ThrowAsync<OperationCanceledException>();
     }
 
+    [Fact]
+    public async Task EnqueueAsync_ManyConcurrentProducers_PreservesEveryJobIdWithoutLossOrDuplication()
+    {
+        BackgroundJobQueue<Video> queue = new();
+        const int producerCount = 32;
+        const int itemsPerProducer = 50;
+        const int expectedTotal = producerCount * itemsPerProducer;
+
+        List<Guid>[] batches = Enumerable.Range(0, producerCount)
+            .Select(_ => Enumerable.Range(0, itemsPerProducer).Select(_ => Guid.NewGuid()).ToList())
+            .ToArray();
+
+        using ManualResetEventSlim gate = new(false);
+
+        Task[] producers = batches.Select(batch => Task.Run(async () =>
+        {
+            gate.Wait();
+            foreach (Guid id in batch)
+            {
+                await queue.EnqueueAsync(id);
+            }
+        })).ToArray();
+
+        using CancellationTokenSource cts = new(TimeSpan.FromSeconds(10));
+        List<Guid> received = new(expectedTotal);
+        Task consumer = Task.Run(async () =>
+        {
+            await foreach (Guid id in queue.DequeueAllAsync(cts.Token))
+            {
+                received.Add(id);
+                if (received.Count == expectedTotal)
+                {
+                    break;
+                }
+            }
+        });
+
+        gate.Set();
+        await Task.WhenAll([.. producers, consumer]);
+
+        Guid[] expectedIds = batches.SelectMany(static b => b).ToArray();
+        received.Should().HaveCount(expectedTotal);
+        received.Should().OnlyHaveUniqueItems();
+        received.Should().BeEquivalentTo(expectedIds);
+    }
+
     private static async Task<Guid> DequeueSingleAsync<TJob>(IBackgroundJobQueue<TJob> queue) where TJob : class
     {
         using CancellationTokenSource cts = new(TimeSpan.FromSeconds(5));

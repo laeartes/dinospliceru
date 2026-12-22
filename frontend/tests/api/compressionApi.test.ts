@@ -115,4 +115,104 @@ describe('compressionApi', () => {
     expect(getCompressionDownloadUrl('job-42')).toMatch(/\/api\/compression-jobs\/job-42\/download$/)
     expect(getCompressionDownloadUrl('a/b c')).toMatch(/\/api\/compression-jobs\/a%2Fb%20c\/download$/)
   })
+
+  it('startCompression throws on unexpected response payload shape', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        status: 202,
+        json: () => Promise.resolve({ invalid: true }),
+      })
+    )
+
+    await expect(
+      startCompression('vid-1', {
+        format: 'Mp4',
+        videoCodec: 'H264',
+        crf: 23,
+        targetWidth: null,
+        targetHeight: null,
+        audioBitrateKbps: null,
+        preset: 'Medium',
+      })
+    ).rejects.toThrow('Unexpected response format from server')
+  })
+
+  it('getCompressionJob throws on HTTP error and on malformed payload', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 404,
+        json: () => Promise.resolve({ error: 'Not found', code: 'COMPRESSION_JOB_NOT_FOUND' }),
+      })
+    )
+
+    await expect(getCompressionJob('missing')).rejects.toThrow('Not found')
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve(null),
+      })
+    )
+
+    await expect(getCompressionJob('bad-shape')).rejects.toThrow('unexpected response shape')
+  })
+
+  it('deleteCompressionJob throws backend error message on failure', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 409,
+        json: () => Promise.resolve({ error: 'Still processing', code: 'COMPRESSION_JOB_PROCESSING' }),
+      })
+    )
+
+    await expect(deleteCompressionJob('job-busy')).rejects.toThrow('Still processing')
+  })
+
+  it('normalizes missing optional fields to null', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: () =>
+          Promise.resolve({
+            jobId: 'job-minimal',
+            format: 'Webm',
+            videoCodec: 'Vp9',
+            crf: 30,
+            preset: 'Fast',
+            status: 'Failed',
+            targetSizeBytes: 500_000,
+            error: 'Encoder error',
+          }),
+      })
+    )
+
+    const result = await getCompressionJob('job-minimal')
+    expect(result).toEqual({
+      jobId: 'job-minimal',
+      format: 'Webm',
+      videoCodec: 'Vp9',
+      crf: 30,
+      targetWidth: null,
+      targetHeight: null,
+      audioBitrateKbps: null,
+      targetSizeBytes: 500_000,
+      preset: 'Fast',
+      status: 'Failed',
+      progressPercent: null,
+      error: 'Encoder error',
+      outputFileName: null,
+      outputDurationSeconds: null,
+      outputSizeBytes: null,
+    })
+  })
 })
