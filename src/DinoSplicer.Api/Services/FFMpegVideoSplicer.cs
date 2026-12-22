@@ -47,8 +47,7 @@ public class FFMpegVideoSplicer(IFileSystem fileSystem) : IVideoSplicer
                 .WithCustomArgument("-map 0:v:0 -map 0:a? -c copy -f segment -reset_timestamps 1 -segment_time_delta 0.05")
                 .WithCustomArgument(segmentArgument)
                 .WithCustomArgument($"-segment_list \"{listPath}\" -segment_list_type csv"))
-            .CancellableThrough(cancellationToken)
-            .ProcessAsynchronously();
+            .ProcessCancellablyAsync(cancellationToken);
 
         List<SpliceSegment> segments = await ReadSegmentListAsync(listPath, outputDirectory, cancellationToken);
         await _fileSystem.DeleteFileIfExistsAsync(listPath, cancellationToken);
