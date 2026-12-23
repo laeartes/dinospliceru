@@ -1,6 +1,8 @@
 # dinospliceru
 
-**Live App:** [https://m0therbase.comet-artichoke.ts.net/](https://m0therbase.comet-artichoke.ts.net/)
+**Live App:** [https://m0therbase.duckdns.org/](https://m0therbase.duckdns.org/)
+
+**Demo Video:** [https://youtu.be/DUWtHss-_Mo](https://youtu.be/DUWtHss-_Mo)
 
 "dinospliceru" is a video editing tool that combines cutting, compression, format conversion, and splicing into one workspace for a more efficient workflow. Rather than switching between several separate tools online and re-uploading large files at every step, users can rely on "dinospliceru" as a single application that chains tools together with no account required.
 
@@ -89,7 +91,7 @@
 
 ## Live Deployment
 
-Publicly hosted at [https://m0therbase.comet-artichoke.ts.net/](https://m0therbase.comet-artichoke.ts.net/).
+Publicly hosted at [https://m0therbase.duckdns.org/](https://m0therbase.duckdns.org/).
 
 See [docs/deployment-and-architecture.md](docs/deployment-and-architecture.md) for the deployment setup and architecture guide.
 
