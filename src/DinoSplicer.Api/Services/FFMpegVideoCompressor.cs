@@ -107,8 +107,7 @@ public class FFMpegVideoCompressor(
                                 ReportMonotonicProgress((int)Math.Round(percent * 0.5));
                             }
                         }, totalDuration)
-                        .CancellableThrough(cancellationToken)
-                        .ProcessAsynchronously();
+                        .ProcessCancellablyAsync(cancellationToken);
 
                     string pass2Arguments = BuildOutputArguments(
                         request,
@@ -128,8 +127,7 @@ public class FFMpegVideoCompressor(
                                 ReportMonotonicProgress(50 + (int)Math.Round(percent * 0.5));
                             }
                         }, totalDuration)
-                        .CancellableThrough(cancellationToken)
-                        .ProcessAsynchronously();
+                        .ProcessCancellablyAsync(cancellationToken);
                 }
                 finally
                 {
@@ -151,8 +149,7 @@ public class FFMpegVideoCompressor(
                             ReportMonotonicProgress((int)Math.Round(percent));
                         }
                     }, totalDuration)
-                    .CancellableThrough(cancellationToken)
-                    .ProcessAsynchronously();
+                    .ProcessCancellablyAsync(cancellationToken);
             }
 
             VideoMetadata outputMetadata = await _metadataExtractor.ExtractMetadata(

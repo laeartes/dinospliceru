@@ -28,8 +28,7 @@ public class FFMpegRunner : IFFMpegRunner
                     .WithCustomArgument($"-ss {startFormatted} -to {endFormatted}"))
                 .OutputToFile(outputPath, overwrite: true, addArguments: options => options
                     .WithCustomArgument("-map 0:v:0 -map 0:a? -c copy -avoid_negative_ts make_zero"))
-                .CancellableThrough(cancellationToken)
-                .ProcessAsynchronously(),
+                .ProcessCancellablyAsync(cancellationToken),
 
             CutMode.FrameAccurate => BuildFrameAccurateArguments(
                 sourcePath,
@@ -65,8 +64,7 @@ public class FFMpegRunner : IFFMpegRunner
         }
 
         return processor
-            .CancellableThrough(cancellationToken)
-            .ProcessAsynchronously();
+            .ProcessCancellablyAsync(cancellationToken);
     }
 
     public static string GetFrameAccurateOutputArguments(string outputPath)
